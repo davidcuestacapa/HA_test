@@ -4362,12 +4362,8 @@
   - alias: Configuración (en minutos)
     variables:
       intervalo_min: 15
-      minimo_min: 14
       espera_datos_min: 4
       sensor_actualizacion: sensor.ioniq_last_updated_at
-      desfasado_al_inicio: "{{ not is_state('binary_sensor.ioniq_ev_battery_plug',
-        'on')\n   or states('input_number.ems_ev_soc_inicio_carga') | float(0) ==
-        0 }}"
   - alias: Bucle mientras carga en casa
     repeat:
       while:
@@ -4378,13 +4374,12 @@
         entity_id: sensor.m_ext_coche_coche_consumo
         above: 1000
       sequence:
-      - alias: ¿Toca refrescar?
+      - alias: ¿Toca refrescar? (antigüedad de los datos en minutos)
         variables:
-          datos_viejos: "{% set ultima = as_datetime(states(sensor_actualizacion),
-            none) %} {{ ultima is none\n   or now() - (ultima | as_local) > timedelta(minutes=minimo_min)
-            }}"
-          refrescar: '{{ datos_viejos and (not repeat.first or desfasado_al_inicio)
-            }}'
+          edad_min: "{% set u = as_datetime(states(sensor_actualizacion), none) %}
+            {{ 999 if u is none\n   else ((now() - (u | as_local)).total_seconds()
+            / 60) | round(1) }}"
+          refrescar: '{{ edad_min >= intervalo_min - 1 }}'
       - alias: Refrescar y lanzar el EMS
         if:
         - condition: template
@@ -4395,12 +4390,9 @@
             marca: '{{ as_timestamp(states(sensor_actualizacion), 0) }}'
         - action: button.press
           continue_on_error: true
-          metadata: {}
           target:
             entity_id: button.ioniq_force_refresh
-          data: {}
-        - alias: Esperar a que la hora de actualización sea posterior (normalmente
-            ya lo es)
+        - alias: Esperar a que la hora de actualización sea posterior
           wait_template: '{{ as_timestamp(states(sensor_actualizacion), 0) > marca
             }}'
           timeout:
@@ -4419,12 +4411,15 @@
         - delay:
             seconds: 5
         - action: automation.trigger
-          metadata: {}
           target:
             entity_id: automation.ems_ev_carga_ioniq
           data:
             skip_condition: true
-      - alias: Esperar intervalo_min o a que termine la carga
+      - alias: Calcular espera
+        variables:
+          espera_min: '{{ intervalo_min if refrescar else [1, intervalo_min - edad_min]
+            | max }}'
+      - alias: Esperar hasta que los datos cumplan intervalo_min (o termine la carga)
         wait_for_trigger:
         - trigger: numeric_state
           entity_id: sensor.m_ext_coche_coche_consumo
@@ -4434,7 +4429,7 @@
           entity_id: input_boolean.optimizacion_energetica
           to: 'off'
         timeout:
-          minutes: '{{ intervalo_min }}'
+          seconds: '{{ (espera_min * 60) | int }}'
         continue_on_timeout: true
   mode: single
   max_exceeded: silent
