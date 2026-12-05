@@ -4237,3 +4237,50 @@
     target:
       entity_id: input_boolean.despacho_luz_manual
   mode: restart
+- id: '1796475889169'
+  alias: EMS EV v1 - Refrescar nube al detectar carga en casa
+  description: Cuando el medidor ve >1000 W durante 1 min y la nube no cuadra (enchufe
+    off o sesión sin SOC inicial), fuerza una actualización, espera datos nuevos y
+    lanza el EMS. Máximo 1 refresco cada 30 min.
+  triggers:
+  - trigger: numeric_state
+    entity_id: sensor.m_ext_coche_coche_consumo
+    above: 1000
+    for: 00:01:00
+  conditions:
+  - condition: state
+    entity_id: input_boolean.optimizacion_energetica
+    state: 'on'
+  - alias: Solo si los datos de la nube están desfasados
+    condition: template
+    value_template: "{{ not is_state('binary_sensor.ioniq_ev_battery_plug', 'on')\n
+      \  or states('input_number.ems_ev_soc_inicio_carga') | float(0) == 0 }}"
+  - alias: Máximo un refresco cada 30 min
+    condition: template
+    value_template: "{{ this.attributes.last_triggered is none\n   or now() - this.attributes.last_triggered
+      > timedelta(minutes=30) }}"
+  actions:
+  - action: button.press
+    metadata: {}
+    target:
+      entity_id: button.ioniq_force_refresh
+    data: {}
+  - alias: Esperar datos nuevos (enchufe pasa a on o cambia la marca de actualización)
+    wait_for_trigger:
+    - trigger: state
+      entity_id: binary_sensor.ioniq_ev_battery_plug
+      to: 'on'
+    - trigger: state
+      entity_id: sensor.ioniq_last_updated_at
+      to:
+    timeout: 00:04:00
+    continue_on_timeout: true
+  - delay: 5
+  - alias: Evaluar el EMS con los datos frescos (o los que haya si falló)
+    action: automation.trigger
+    data:
+      skip_condition: false
+    target:
+      entity_id: automation.ems_ev_carga_ioniq
+  mode: single
+  max_exceeded: silent
