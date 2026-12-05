@@ -4321,55 +4321,121 @@
       entity_id: input_boolean.despacho_luz_manual
   mode: restart
 - id: '1796475889169'
-  alias: EMS EV v1 - Refrescar nube al detectar carga en casa
-  description: Cuando el medidor de casa ve > 1000 W durante 1 min y la nube no cuadra
-    (enchufe en off o sesión del EMS sin abrir), fuerza una actualización del Ioniq,
-    espera datos nuevos (máx. 4 min) y lanza el EMS para que decida con ellos. Máximo
-    un refresco cada 30 min. Mientras carga, el coche está despierto y alimentado
-    por la batería de tracción, así que el refresco apenas gasta la de 12 V.
+  alias: EMS EV - Refrescar nube al detectar carga en casa v2
+  description: 'Bucle de refresco mientras el coche carga en casa (medidor > 1000
+    W).
+
+    v2 Se dispara UNA vez al empezar la carga y se queda en bucle: refresca, lanza
+    el EMS con datos frescos y espera intervalo_min (o a que acabe la carga). Una
+    sola traza por sesión de carga; sin carga no hay trazas ni refrescos.
+
+    · 1.ª vuelta: sólo refresca si la nube no cuadra (enchufe en off o sesión del
+    EMS sin abrir).
+
+    · Siguientes vueltas: refresca siempre.
+
+    · Nunca refresca si los datos del coche tienen menos de minimo_min (el coche ya
+    se actualizó solo, p. ej. tras un cambio de límite AC).
+
+    Sale del bucle cuando el medidor baja de 1000 W durante 1 min o se desactiva la
+    optimización. Mientras carga, el coche está despierto y alimentado por la batería
+    de tracción, así que el refresco apenas gasta la de 12 V.'
   triggers:
-  - trigger: numeric_state
+  - alias: Carga real empieza en casa (> 1000 W durante 1 min)
+    trigger: numeric_state
     entity_id: sensor.m_ext_coche_coche_consumo
     above: 1000
     for: 00:01:00
+  - alias: Inicio de Home Assistant (retoma el bucle si estaba cargando)
+    trigger: homeassistant
+    event: start
   conditions:
   - alias: Optimización energética activada
     condition: state
     entity_id: input_boolean.optimizacion_energetica
     state: 'on'
-  - alias: Solo si los datos de la nube están desfasados
-    condition: template
-    value_template: "{{ not is_state('binary_sensor.ioniq_ev_battery_plug', 'on')\n
-      \  or states('input_number.ems_ev_soc_inicio_carga') | float(0) == 0 }}"
-  - alias: Máximo un refresco cada 15 min
-    condition: template
-    value_template: "{{ this.attributes.last_triggered is none\n   or now() - this.attributes.last_triggered
-      > timedelta(minutes=15) }}"
+  - alias: Hay carga real en casa
+    condition: numeric_state
+    entity_id: sensor.m_ext_coche_coche_consumo
+    above: 1000
   actions:
-  - alias: Forzar actualización desde el coche
-    action: button.press
-    metadata: {}
-    target:
-      entity_id: button.ioniq_force_refresh
-    data: {}
-  - alias: Esperar los datos nuevos (enchufe pasa a on o cambia la marca de actualización
-      o espera max 4min)
-    wait_for_trigger:
-    - trigger: state
-      entity_id: binary_sensor.ioniq_ev_battery_plug
-      to: 'on'
-    - trigger: state
-      entity_id: sensor.ioniq_last_updated_at
-      to:
-    timeout: 00:04:00
-    continue_on_timeout: true
-  - delay: 00:00:05
-    alias: Margen para que lleguen todos los datos ya actualizados - 5seg
-  - alias: Evaluar el EMS con los datos frescos (o los que haya si falló)
-    action: automation.trigger
-    data:
-      skip_condition: false
-    target:
-      entity_id: automation.ems_ev_carga_ioniq
+  - alias: Configuración (en minutos)
+    variables:
+      intervalo_min: 15
+      minimo_min: 14
+      espera_datos_min: 4
+      sensor_actualizacion: sensor.ioniq_last_updated_at
+      boton_refresco: button.ioniq_force_refresh
+      automatizacion_ems: automation.ems_ev_carga_inteligente_ioniq_v4_claude
+      desfasado_al_inicio: "{{ not is_state('binary_sensor.ioniq_ev_battery_plug',
+        'on')\n   or states('input_number.ems_ev_soc_inicio_carga') | float(0) ==
+        0 }}"
+  - alias: Bucle mientras carga en casa
+    repeat:
+      while:
+      - condition: state
+        entity_id: input_boolean.optimizacion_energetica
+        state: 'on'
+      - condition: numeric_state
+        entity_id: sensor.m_ext_coche_coche_consumo
+        above: 1000
+      sequence:
+      - alias: ¿Toca refrescar?
+        variables:
+          ultima: '{{ as_datetime(states(sensor_actualizacion), none) }}'
+          datos_viejos: "{{ ultima is none\n   or now() - (ultima | as_local) > timedelta(minutes=minimo_min)
+            }}"
+          refrescar: '{{ datos_viejos and (not repeat.first or desfasado_al_inicio)
+            }}'
+      - alias: Refrescar y lanzar el EMS
+        if:
+        - condition: template
+          value_template: '{{ refrescar }}'
+        then:
+        - alias: Guardar hora de la última actualización antes de refrescar
+          variables:
+            marca: '{{ as_timestamp(states(sensor_actualizacion), 0) }}'
+        - alias: Forzar actualización desde el coche
+          action: button.press
+          continue_on_error: true
+          target:
+            entity_id: '{{ boton_refresco }}'
+        - alias: Esperar a que la hora de actualización sea posterior (normalmente
+            ya lo es)
+          wait_template: '{{ as_timestamp(states(sensor_actualizacion), 0) > marca
+            }}'
+          timeout:
+            minutes: '{{ espera_datos_min }}'
+          continue_on_timeout: true
+        - alias: Avisar si el coche no respondió
+          if:
+          - condition: template
+            value_template: '{{ not wait.completed }}'
+          then:
+          - action: script.notificar_a_administradores
+            data:
+              title: HA-EMS EV - ⚠️ Refresco sin respuesta
+              message: 'El coche no envió datos nuevos en {{ espera_datos_min }} min.
+                Última actualización: {{ states(sensor_actualizacion) }}'
+        - delay:
+            seconds: 5
+        - alias: Evaluar el EMS con los datos frescos
+          action: automation.trigger
+          target:
+            entity_id: '{{ automatizacion_ems }}'
+          data:
+            skip_condition: false
+      - alias: Esperar intervalo_min o a que termine la carga
+        wait_for_trigger:
+        - trigger: numeric_state
+          entity_id: sensor.m_ext_coche_coche_consumo
+          below: 1000
+          for: 00:01:00
+        - trigger: state
+          entity_id: input_boolean.optimizacion_energetica
+          to: 'off'
+        timeout:
+          minutes: '{{ intervalo_min }}'
+        continue_on_timeout: true
   mode: single
   max_exceeded: silent
