@@ -4365,8 +4365,6 @@
       minimo_min: 14
       espera_datos_min: 4
       sensor_actualizacion: sensor.ioniq_last_updated_at
-      boton_refresco: button.ioniq_force_refresh
-      automatizacion_ems: automation.ems_ev_carga_inteligente_ioniq_v4_claude
       desfasado_al_inicio: "{{ not is_state('binary_sensor.ioniq_ev_battery_plug',
         'on')\n   or states('input_number.ems_ev_soc_inicio_carga') | float(0) ==
         0 }}"
@@ -4395,11 +4393,11 @@
         - alias: Guardar hora de la última actualización antes de refrescar
           variables:
             marca: '{{ as_timestamp(states(sensor_actualizacion), 0) }}'
-        - alias: Forzar actualización desde el coche
-          action: button.press
-          continue_on_error: true
+        - action: button.press
+          metadata: {}
           target:
-            entity_id: '{{ boton_refresco }}'
+            entity_id: button.ioniq_force_refresh
+          data: {}
         - alias: Esperar a que la hora de actualización sea posterior (normalmente
             ya lo es)
           wait_template: '{{ as_timestamp(states(sensor_actualizacion), 0) > marca
@@ -4419,12 +4417,12 @@
                 Última actualización: {{ states(sensor_actualizacion) }}'
         - delay:
             seconds: 5
-        - alias: Evaluar el EMS con los datos frescos
-          action: automation.trigger
+        - action: automation.trigger
+          metadata: {}
           target:
-            entity_id: '{{ automatizacion_ems }}'
+            entity_id: automation.ems_ev_carga_ioniq
           data:
-            skip_condition: false
+            skip_condition: true
       - alias: Esperar intervalo_min o a que termine la carga
         wait_for_trigger:
         - trigger: numeric_state
