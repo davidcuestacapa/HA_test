@@ -4380,8 +4380,8 @@
       sequence:
       - alias: ¿Toca refrescar?
         variables:
-          ultima: '{{ as_datetime(states(sensor_actualizacion), none) }}'
-          datos_viejos: "{{ ultima is none\n   or now() - (ultima | as_local) > timedelta(minutes=minimo_min)
+          datos_viejos: "{% set ultima = as_datetime(states(sensor_actualizacion),
+            none) %} {{ ultima is none\n   or now() - (ultima | as_local) > timedelta(minutes=minimo_min)
             }}"
           refrescar: '{{ datos_viejos and (not repeat.first or desfasado_al_inicio)
             }}'
@@ -4394,6 +4394,7 @@
           variables:
             marca: '{{ as_timestamp(states(sensor_actualizacion), 0) }}'
         - action: button.press
+          continue_on_error: true
           metadata: {}
           target:
             entity_id: button.ioniq_force_refresh
