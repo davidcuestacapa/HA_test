@@ -4352,7 +4352,8 @@
     target:
       entity_id: button.ioniq_force_refresh
     data: {}
-  - alias: Esperar datos nuevos (enchufe pasa a on o cambia la marca de actualización)
+  - alias: Esperar los datos nuevos (enchufe pasa a on o cambia la marca de actualización
+      o espera max 4min)
     wait_for_trigger:
     - trigger: state
       entity_id: binary_sensor.ioniq_ev_battery_plug
@@ -4362,7 +4363,8 @@
       to:
     timeout: 00:04:00
     continue_on_timeout: true
-  - delay: 5
+  - delay: 00:00:05
+    alias: Margen para que lleguen todos los datos ya actualizados - 5seg
   - alias: Evaluar el EMS con los datos frescos (o los que haya si falló)
     action: automation.trigger
     data:
