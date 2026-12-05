@@ -4239,16 +4239,19 @@
   mode: restart
 - id: '1796475889169'
   alias: EMS EV v1 - Refrescar nube al detectar carga en casa
-  description: Cuando el medidor ve >1000 W durante 1 min y la nube no cuadra (enchufe
-    off o sesión sin SOC inicial), fuerza una actualización, espera datos nuevos y
-    lanza el EMS. Máximo 1 refresco cada 30 min.
+  description: Cuando el medidor de casa ve > 1000 W durante 1 min y la nube no cuadra
+    (enchufe en off o sesión del EMS sin abrir), fuerza una actualización del Ioniq,
+    espera datos nuevos (máx. 4 min) y lanza el EMS para que decida con ellos. Máximo
+    un refresco cada 30 min. Mientras carga, el coche está despierto y alimentado
+    por la batería de tracción, así que el refresco apenas gasta la de 12 V.
   triggers:
   - trigger: numeric_state
     entity_id: sensor.m_ext_coche_coche_consumo
     above: 1000
     for: 00:01:00
   conditions:
-  - condition: state
+  - alias: Optimización energética activada
+    condition: state
     entity_id: input_boolean.optimizacion_energetica
     state: 'on'
   - alias: Solo si los datos de la nube están desfasados
@@ -4258,9 +4261,10 @@
   - alias: Máximo un refresco cada 30 min
     condition: template
     value_template: "{{ this.attributes.last_triggered is none\n   or now() - this.attributes.last_triggered
-      > timedelta(minutes=30) }}"
+      > timedelta(minutes=15) }}"
   actions:
-  - action: button.press
+  - alias: Forzar actualización desde el coche
+    action: button.press
     metadata: {}
     target:
       entity_id: button.ioniq_force_refresh
