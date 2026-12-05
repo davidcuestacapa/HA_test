@@ -3403,16 +3403,17 @@
     en el límite AC del coche.
 
     INTEGRACIÓN HYUNDAI: escaneo 30 min. Esta automatización no usa force_refresh.
-    Lo hace "EMS EV - Refrescar nube al detectar carga en casa" sólo mientras el medidor
-    de casa ve carga: al empezar una carga que no inició el EMS y cada 15 min durante
-    la carga; tras cada refresco lanza esta automatización con datos frescos. Sin
-    carga en casa nunca se fuerza. Mientras carga, el SOC se estima con el medidor
-    (SOC inicio + kWh × eficiencia / capacidad).
+    Lo hace "EMS EV - Refrescar nube al detectar carga en casa v2": un bucle que sólo
+    corre mientras el medidor de casa ve carga, mantiene los datos del coche con menos
+    de 15 min y lanza esta automatización tras cada refresco. Sin carga en casa nunca
+    se fuerza. Mientras carga, el SOC se estima con el medidor (SOC inicio + kWh ×
+    eficiencia / capacidad).
 
     SESIONES: las inicia el EMS o se ADOPTAN (carga empezada a mano, por la app o
-    por el coche) en cuanto la nube confirma el enchufe. Al dejar de cargar se CIERRAN
-    con aviso y la energía real de la sesión. Durante los primeros minutos tras encender
-    la carga se considera que carga aunque el medidor aún no marque (rampa).
+    por el coche) cuando la nube confirma el enchufe con datos de menos de datos_frescos_min.
+    Al dejar de cargar se CIERRAN con aviso y la energía real de la sesión. Durante
+    los primeros minutos tras encender la carga se considera que carga aunque el medidor
+    aún no marque (rampa).
 
     DISPARADORES: el contador de energía NO dispara. Seguimiento cada 5 min sólo con
     carga en casa o sesión abierta. Los disparadores de estado usan to: null para
@@ -3509,9 +3510,9 @@
         normal: 60
         alto: 70
         excelente: 80
-      bat_casa_arranque: 60
-      bat_casa_corte: 50
-      automatizacion_refresco: automation.ems_ev_refrescar_nube_al_detectar_carga_en_casa
+      bat_casa_arranque: 70
+      bat_casa_corte: 60
+      datos_frescos_min: 5
   - alias: Estado casa (nivel normalizado sin tilde)
     variables:
       nivel: '{{ states(''sensor.nivel_energetico'') | lower | trim | replace(''í'',
@@ -3535,6 +3536,9 @@
       datos_ok: "{{ ['sensor.ioniq_ev_battery_level', 'binary_sensor.ioniq_ev_battery_plug',\n
         \   'binary_sensor.ioniq_engine', 'device_tracker.ioniq_location']\n   | map('states')
         | select('in', ['unavailable', 'unknown'])\n   | list | count == 0 }}"
+      edad_datos_min: "{% set u = as_datetime(states('sensor.ioniq_last_updated_at'),
+        none) %} {{ 999 if u is none\n   else ((now() - (u | as_local)).total_seconds()
+        / 60) | round(1) }}"
   - alias: Sesión (abierta si soc_inicio > 0), objetivo congelado y SOC estimado
     variables:
       soc_inicio: '{{ states(''input_number.ems_ev_soc_inicio_carga'') | float(0)
@@ -3567,8 +3571,8 @@
         and soc_nube >= 0 and disponible and objetivo_nivel > 0\n        and soc_nube
         < objetivo_nivel - margen\n        and (emergencia or bat_casa >= bat_casa_arranque)
         %}iniciar\n{% else %}nada{% endif %}"
-      adoptar: "{{ soc_inicio == 0 and enchufado_nube and soc_nube > 0\n   and state_attr(automatizacion_refresco,
-        'current') | int(0) == 0 }}"
+      adoptar: "{{ soc_inicio == 0 and enchufado_nube and soc_nube > 0\n   and edad_datos_min
+        <= datos_frescos_min }}"
       limite_ac: '{{ [50, [100, ((objetivo | int + 9) // 10) * 10] | min] | max }}'
       limite_ac_inicio: '{{ [50, [100, ((objetivo_nivel | int + 9) // 10) * 10] |
         min] | max }}'
@@ -3743,7 +3747,8 @@
           inicio_reciente }})
 
           nube: casa={{ en_casa_nube }} enchufe={{ enchufado_nube }} motor={{ motor_nube
-          }} · datos_ok={{ datos_ok }} · adoptar={{ adoptar }}
+          }} · datos {{ edad_datos_min }} min · datos_ok={{ datos_ok }} · adoptar={{
+          adoptar }}
 
           casa={{ bat_casa }} % · motivo_parar={{ motivo_parar | trim }}'
   mode: queued
