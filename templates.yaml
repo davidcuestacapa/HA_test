@@ -7,7 +7,6 @@
 # conservan su valor tras reiniciar. state_class: measurement → estadísticas a
 # largo plazo (gráficas por semana / mes en la tarjeta de estadísticas).
 
-template:
   - trigger:
       - trigger: event
         event_type: ems_ev_ciclo_registrado
