@@ -3276,50 +3276,60 @@
         message: 'EMS Aerotermia: Sin acciones requeridas (zona neutra o modo no modificable).'
   mode: restart
 - id: ems_ev_carga_ioniq_simple
-  alias: EMS EV - Carga inteligente Ioniq V5.1 CLAUDE
-  description: 'EMS EV v5.1 – Carga el Ioniq a potencia fija (~3 kW) según sensor.nivel_energetico
-    (Crítico / Bajo / Normal / Alto / Excelente).
+  alias: EMS EV - Carga inteligente Ioniq V6.1 CLAUDE
+  description: 'EMS EV v6.1 – Carga el Ioniq a potencia fija (~2 kW, ajustada en el
+    coche). Única fuente de verdad: sensor.nivel_energetico (ya incluye batería de
+    casa, previsión solar e histéresis).
 
-    REGLA PRINCIPAL: el EMS sólo controla cargas que pasan por el medidor de casa
-    (sensor.m_ext_coche_coche_consumo). Una carga fuera de casa (electrolinera) nunca
-    se toca. Si el medidor marca carga, el coche está en casa, enchufado y con el
-    motor apagado, diga lo que diga la nube.
+    POLÍTICA: el coche NO se carga con la batería de casa. Sólo carga en tres modos:
 
-    HELPERS: input_number.ems_ev_energia_inicio_carga (0–100000, paso 0.01) e input_number.ems_ev_soc_inicio_carga
-    (0–100, paso 0.1). soc_inicio > 0 = sesión abierta. El objetivo de sesión se guarda
-    en el límite AC del coche.
+    · SOLAR: nivel Alto o Excelente (hay sol para reponer la batería de casa). Objetivo
+    según nivel. Si el nivel baja a Normal o peor, para: a partir de ahí los 3 kW
+    saldrían de la batería de casa sin sol para reponerlos.
 
-    INTEGRACIÓN HYUNDAI: escaneo 30 min. Esta automatización no usa force_refresh.
-    Lo hace "EMS EV - Refrescar nube al detectar carga en casa v2": un bucle que sólo
-    corre mientras el medidor de casa ve carga, mantiene los datos del coche con menos
-    de 15 min y lanza esta automatización tras cada refresco. Sin carga en casa nunca
-    se fuerza. Mientras carga, el SOC se estima con el medidor (SOC inicio + kWh ×
-    eficiencia / capacidad).
+    · EMERGENCIA: SOC < soc_emergencia → carga hasta objetivo_emergencia sea cual
+    sea el nivel, salvo Crítico.
 
-    SESIONES: las inicia el EMS o se ADOPTAN (carga empezada a mano, por la app o
-    por el coche) cuando la nube confirma el enchufe con datos de menos de datos_frescos_min.
-    Al dejar de cargar se CIERRAN con aviso y la energía real de la sesión. Durante
-    los primeros minutos tras encender la carga se considera que carga aunque el medidor
-    aún no marque (rampa).
+    · FORZADA: input_boolean.ems_ev_forzar_carga → carga hasta input_number.ems_ev_objetivo_forzado
+    ignorando el nivel, salvo Crítico. Se apaga sola al llegar al objetivo.
 
-    DISPARADORES: el contador de energía NO dispara. Seguimiento cada 5 min sólo con
-    carga en casa o sesión abierta. Los disparadores de estado usan to: null para
-    ignorar cambios sólo de atributos. Si faltan datos del coche (unavailable/unknown)
-    no se toma ninguna decisión, salvo parar en Crítico.
+    CRÍTICO PARA TODO (también emergencia y forzada): contrato P1 = 1 kW / P2 = 2,5
+    kW. Con la batería de casa casi vacía el inversor (Deye, autoconsumo) tira de
+    la red y coche (2 kW) + casa superarían la potencia contratada y saltaría el contador.
 
-    CONFIGURACIÓN (bloque "Configuración"): margen = % por debajo del objetivo para
-    arrancar · capacidad_kwh = 38.3 Ioniq 2020+, 28 Ioniq 2016-19 · eficiencia = pérdidas
-    AC enchufe→batería · umbral_carga_w = W en el medidor que se consideran carga
-    · minutos_arranque = rampa tras encender · objetivos = SOC por nivel; Bajo es
-    sólo emergencia · bat_casa_arranque = % batería casa mínimo para EMPEZAR · bat_casa_corte
-    = % batería casa mínimo para SEGUIR. La emergencia ignora los umbrales de la casa;
-    sólo Crítico la corta.
+    Cualquier otra carga en casa (enchufar sin más, app, temporizador del coche) se
+    para si no hay excedente. Para cargar fuera del sol usa Forzar carga.
 
-    OBJETIVO DE SESIÓN: se congela al empezar y sólo sube, nunca baja. La memoria
-    es el límite AC (60/80/90/100); el 50 se ignora porque es el valor técnico de
-    la emergencia. Hyundai sólo admite límites 50–100 en pasos de 10.'
+    REGLA DEL MEDIDOR: el EMS sólo controla cargas que pasan por el medidor de casa
+    (sensor.m_ext_coche_coche_consumo). Una carga fuera de casa nunca se toca. Si
+    el medidor marca carga, el coche está en casa y enchufado, diga lo que diga la
+    nube.
+
+    HELPERS: input_number.ems_ev_energia_inicio_carga (0–100000, paso 0.01), input_number.ems_ev_soc_inicio_carga
+    (0–100, paso 0.1; > 0 = sesión abierta), input_boolean.ems_ev_forzar_carga, input_number.ems_ev_objetivo_forzado
+    (50–100, paso 10).
+
+    INTEGRACIÓN HYUNDAI: escaneo 30 min. Esta automatización no fuerza refrescos;
+    lo hace "EMS EV - Refrescar nube al detectar carga en casa v2" (bucle que sólo
+    corre mientras el medidor ve carga y lanza esta automatización tras cada refresco).
+    Mientras carga, el SOC se estima con el medidor (SOC inicio + kWh × eficiencia
+    / capacidad).
+
+    SESIONES: las inicia el EMS o se ADOPTAN (carga empezada fuera del EMS) si la
+    nube confirma el enchufe con datos de menos de datos_frescos_min. Al dejar de
+    cargar se CIERRAN con aviso y la energía real. Tras cerrar, una carga solar no
+    vuelve a empezar hasta pasados pausa_min (evita arranca/para). Durante minutos_arranque
+    tras encender se considera que carga aunque el medidor aún no marque.
+
+    OBJETIVO DE SESIÓN: sólo sube, nunca baja (Excelente → Alto sigue hasta 80). La
+    memoria es el límite AC del coche (60–100); el 50 se ignora porque es el mínimo
+    técnico que se pone en emergencias. Hyundai sólo admite 50–100 en pasos de 10.
+
+    SIN DATOS: si el coche está unavailable/unknown no se decide nada salvo parar
+    en Crítico. Si el nivel energético no está disponible, no se para ni se inicia
+    una carga solar.'
   triggers:
-  - alias: Cambio de nivel energético estable 5 min (evita arranca/para)
+  - alias: Cambio de nivel energético estable 5 min
     trigger: state
     entity_id: sensor.nivel_energetico
     to:
@@ -3330,19 +3340,16 @@
     to:
     - Bajo
     - Crítico
-  - alias: Batería casa supera umbral de arranque (60 %)
-    trigger: numeric_state
-    entity_id: sensor.inversor_battery
-    above: 60
-    for: 00:05:00
-  - alias: Batería casa baja del umbral de corte (50 %)
-    trigger: numeric_state
-    entity_id: sensor.inversor_battery
-    below: 50
   - alias: Optimización energética activada
     trigger: state
     entity_id: input_boolean.optimizacion_energetica
     to: 'on'
+  - alias: Forzar carga activada/desactivada u objetivo forzado cambiado
+    trigger: state
+    entity_id:
+    - input_boolean.ems_ev_forzar_carga
+    - input_number.ems_ev_objetivo_forzado
+    to:
   - alias: Cambio de estado del coche (ignora atributos y vuelta de no disponible)
     trigger: state
     entity_id:
@@ -3377,11 +3384,11 @@
     condition: state
     entity_id: input_boolean.optimizacion_energetica
     state: 'on'
-  - alias: Seguimiento sólo con carga en casa o sesión abierta
+  - alias: Seguimiento sólo con carga en casa, sesión abierta o carga forzada pendiente
     condition: template
     value_template: "{{ trigger.id | default('') != 'seguimiento'\n   or states('sensor.m_ext_coche_coche_consumo')
       | float(0) > 500\n   or states('input_number.ems_ev_soc_inicio_carga') | float(0)
-      > 0 }}"
+      > 0\n   or is_state('input_boolean.ems_ev_forzar_carga', 'on') }}"
   actions:
   - alias: Configuración
     variables:
@@ -3391,21 +3398,25 @@
       eficiencia: 0.88
       umbral_carga_w: 500
       minutos_arranque: 3
-      objetivos:
-        critico: 0
-        bajo: 22
-        normal: 60
+      pausa_min: 15
+      datos_frescos_min: 5
+      objetivos_solar:
         alto: 70
         excelente: 80
-      bat_casa_arranque: 70
-      bat_casa_corte: 60
-      datos_frescos_min: 5
-  - alias: Estado casa (nivel normalizado sin tilde)
+      soc_emergencia: 20
+      objetivo_emergencia: 30
+      potencia_carga_kw: 2
+  - alias: Estado casa (nivel normalizado sin tilde) y carga forzada
     variables:
       nivel: '{{ states(''sensor.nivel_energetico'') | lower | trim | replace(''í'',
         ''i'') }}'
-      bat_casa: '{{ states(''sensor.inversor_battery'') | float(0) }}'
-      objetivo_nivel: '{{ objetivos.get(nivel, 0) | int }}'
+      nivel_ok: '{{ nivel in [''critico'', ''bajo'', ''normal'', ''alto'', ''excelente'']
+        }}'
+      hay_excedente: '{{ nivel in [''alto'', ''excelente''] }}'
+      objetivo_nivel: '{{ objetivos_solar.get(nivel, 0) | int }}'
+      forzada: '{{ is_state(''input_boolean.ems_ev_forzar_carga'', ''on'') }}'
+      objetivo_forzado: '{{ states(''input_number.ems_ev_objetivo_forzado'') | int(80)
+        }}'
   - alias: Estado coche (el medidor de casa manda sobre la nube)
     variables:
       potencia_coche: '{{ states(''sensor.m_ext_coche_coche_consumo'') | float(0)
@@ -3426,18 +3437,17 @@
       edad_datos_min: "{% set u = as_datetime(states('sensor.ioniq_last_updated_at'),
         none) %} {{ 999 if u is none\n   else ((now() - (u | as_local)).total_seconds()
         / 60) | round(1) }}"
-  - alias: Sesión (abierta si soc_inicio > 0), objetivo congelado y SOC estimado
+  - alias: Sesión, SOC estimado y modo de carga
     variables:
       soc_inicio: '{{ states(''input_number.ems_ev_soc_inicio_carga'') | float(0)
         }}'
-      inicio_reciente: "{{ soc_inicio > 0 and\n   (as_timestamp(now())\n    - as_timestamp(states.input_number.ems_ev_soc_inicio_carga.last_changed,
-        0))\n   < minutos_arranque * 60 }}"
+      edad_sesion_min: "{{ ((as_timestamp(now())\n     - as_timestamp(states.input_number.ems_ev_soc_inicio_carga.last_changed,
+        0))\n    / 60) | round(1) }}"
+      inicio_reciente: '{{ soc_inicio > 0 and edad_sesion_min < minutos_arranque }}'
+      pausa_ok: '{{ soc_inicio == 0 and edad_sesion_min >= pausa_min }}'
       cargando: '{{ carga_fisica or inicio_reciente }}'
       limite_ac_actual: '{{ states(''number.ioniq_ac_charging_limit'') | int(0) }}'
       objetivo_sesion: '{{ limite_ac_actual if limite_ac_actual > 50 else 0 }}'
-      objetivo: '{{ [objetivo_nivel, objetivo_sesion] | max if cargando else objetivo_nivel
-        }}'
-      emergencia: '{{ 0 < objetivo | int <= objetivos.bajo }}'
       energia_cargada: "{% if soc_inicio > 0 %}\n  {{ (states('sensor.m_ext_coche_coche_consumido')
         | float(0)\n      - states('input_number.ems_ev_energia_inicio_carga') | float(0))
         | round(2) }}\n{% else %}0{% endif %}"
@@ -3445,24 +3455,34 @@
         eficiencia / capacidad_kwh * 100 %} {% if soc_inicio > 0 and 0 <= e <= capacidad_kwh
         %}\n  {{ [soc_nube, est] | max | round(1) }}\n{% else %}\n  {{ soc_nube }}\n{%
         endif %}"
-  - alias: Decisión (parar / seguir / cerrar / iniciar / nada) y límites AC
+      modo: '{% set umbral_em = objetivo_emergencia if cargando else soc_emergencia
+        %} {% if nivel == ''critico'' %}ninguno {% elif forzada %}forzada {% elif
+        hay_excedente %}solar {% elif nivel != ''critico'' and 0 <= soc | float <
+        umbral_em %}emergencia {% else %}ninguno{% endif %}'
+      objetivo: '{% set m = modo | trim %} {% if m == ''forzada'' %}{{ objetivo_forzado
+        }} {% elif m == ''solar'' %}{{ [objetivo_nivel, objetivo_sesion] | max if
+        cargando else objetivo_nivel }} {% elif m == ''emergencia'' %}{{ objetivo_emergencia
+        }} {% else %}0{% endif %}'
+  - alias: Decisión (parar / seguir / cerrar / iniciar / nada) y límite AC
     variables:
-      motivo_parar: '{% if not cargando %} {% elif nivel == ''critico'' %}nivel crítico
-        {% elif not enchufado %}desenchufado {% elif objetivo | int == 0 %}sin objetivo
-        en nivel {{ nivel }} {% elif not emergencia and bat_casa < bat_casa_corte
-        %}batería casa {{ bat_casa | int }} % {% elif soc | float >= objetivo | int
-        %}objetivo {{ objetivo }} % alcanzado {% endif %}'
-      accion: "{% if cargando %}\n  {% if nivel == 'critico' %}parar\n  {% elif not
-        datos_ok or soc | float < 0 %}nada\n  {% elif motivo_parar | trim != '' %}parar\n
-        \ {% else %}seguir{% endif %}\n{% elif soc_inicio > 0 %}cerrar {% elif datos_ok
-        and soc_nube >= 0 and disponible and objetivo_nivel > 0\n        and soc_nube
-        < objetivo_nivel - margen\n        and (emergencia or bat_casa >= bat_casa_arranque)
-        %}iniciar\n{% else %}nada{% endif %}"
+      motivo_parar: "{% set m = modo | trim %} {% if not cargando %} {% elif not enchufado
+        %}desenchufado {% elif m == 'ninguno' and nivel != 'critico' and 0 < soc_inicio
+        < objetivo_emergencia\n        and soc | float >= objetivo_emergencia %}objetivo
+        emergencia {{ objetivo_emergencia }} % alcanzado\n{% elif m == 'ninguno' %}{{
+        'nivel crítico (protección contador)' if nivel == 'critico'\n                             else
+        'sin excedente solar (nivel ' ~ nivel ~ ')' }}\n{% elif soc | float >= objetivo
+        | int %}objetivo {{ objetivo | trim }} % alcanzado ({{ m }}) {% endif %}"
+      accion: "{% set m = modo | trim %} {% if cargando %}\n  {% if not datos_ok or
+        soc | float < 0 %}\n    {{ 'parar' if nivel == 'critico' else 'nada' }}\n
+        \ {% elif m == 'ninguno' and not nivel_ok %}nada\n  {% elif motivo_parar |
+        trim != '' %}parar\n  {% else %}seguir{% endif %}\n{% elif soc_inicio > 0
+        %}cerrar {% elif not datos_ok or soc_nube < 0 or not disponible %}nada {%
+        elif m == 'forzada' and soc_nube < objetivo_forzado %}iniciar {% elif m ==
+        'emergencia' %}iniciar {% elif m == 'solar' and pausa_ok and soc_nube < objetivo_nivel
+        - margen %}iniciar {% else %}nada{% endif %}"
       adoptar: "{{ soc_inicio == 0 and enchufado_nube and soc_nube > 0\n   and edad_datos_min
         <= datos_frescos_min }}"
       limite_ac: '{{ [50, [100, ((objetivo | int + 9) // 10) * 10] | min] | max }}'
-      limite_ac_inicio: '{{ [50, [100, ((objetivo_nivel | int + 9) // 10) * 10] |
-        min] | max }}'
   - alias: Ejecutar decisión
     choose:
     - alias: 1. Parar carga
@@ -3484,7 +3504,7 @@
             {% if soc_inicio > 0 -%}
 
             SOC: {{ soc_inicio | int }} % → ~{{ soc | int }} % · Energía: {{ energia_cargada
-            }} kWh
+            | trim }} kWh
 
             {%- else -%}
 
@@ -3492,7 +3512,7 @@
 
             {%- endif %}
 
-            Casa: {{ bat_casa | int }} % · Nivel: {{ nivel }}'
+            Nivel: {{ nivel }}'
       - alias: Cerrar sesión
         action: input_number.set_value
         target:
@@ -3517,16 +3537,16 @@
           entity_id: input_number.ems_ev_soc_inicio_carga
         data:
           value: '{{ soc_nube }}'
-      - alias: Fijar límite AC al objetivo del nivel actual
+      - alias: Fijar límite AC al objetivo de esta sesión (puede bajar)
         if:
         - condition: template
-          value_template: '{{ limite_ac_actual != limite_ac_inicio | int }}'
+          value_template: '{{ limite_ac_actual != limite_ac | int }}'
         then:
         - action: number.set_value
           target:
             entity_id: number.ioniq_ac_charging_limit
           data:
-            value: '{{ limite_ac_inicio }}'
+            value: '{{ limite_ac }}'
         - delay: 3
       - alias: Encender carga del Ioniq
         action: switch.turn_on
@@ -3535,13 +3555,15 @@
       - alias: Notificar inicio
         action: script.notificar_a_administradores
         data:
-          title: "{{ 'HA-EMS EV - \U0001F198 Carga de emergencia' if emergencia\n
-            \  else 'HA-EMS EV - \U0001F7E2 Carga iniciada' }}"
-          message: 'Nivel: {{ nivel }} · Casa: {{ bat_casa | int }} %
+          title: "{% set m = modo | trim %} {{ {'forzada': 'HA-EMS EV - ⚡ Carga forzada',\n
+            \   'emergencia': 'HA-EMS EV - \U0001F198 Carga de emergencia',\n    'solar':
+            'HA-EMS EV - ☀️ Carga solar'}.get(m, 'HA-EMS EV - \U0001F7E2 Carga iniciada')
+            }}"
+          message: 'SOC: {{ soc_nube | int }} % → {{ objetivo | trim }} % (~{{ ((objetivo
+            | int - soc_nube) * capacidad_kwh / 100 / eficiencia / potencia_carga_kw)
+            | round(1) }} h a {{ potencia_carga_kw }} kW)
 
-            SOC: {{ soc_nube | int }} % → {{ objetivo_nivel }} % (~{{ ((objetivo_nivel
-            - soc_nube) * capacidad_kwh / 100 / eficiencia / 3) | round(1) }} h a
-            3 kW)'
+            Nivel: {{ nivel }}'
     - alias: 3. Cerrar sesión (ya no carga en casa)
       conditions:
       - condition: template
@@ -3554,9 +3576,9 @@
             | float(0) >= 0.2\n   else 'HA-EMS EV - ⚠️ La carga no llegó a empezar'
             }}"
           message: 'SOC: {{ soc_inicio | int }} % → ~{{ soc | int }} % · Energía:
-            {{ energia_cargada }} kWh
+            {{ energia_cargada | trim }} kWh
 
-            Casa: {{ bat_casa | int }} % · Nivel: {{ nivel }}'
+            Nivel: {{ nivel }}'
       - alias: Cerrar sesión
         action: input_number.set_value
         target:
@@ -3587,11 +3609,11 @@
         - action: script.notificar_a_administradores
           data:
             title: "HA-EMS EV - \U0001F504 Carga externa detectada"
-            message: 'El EMS toma el control de la sesión.
+            message: 'El EMS toma el control de la sesión ({{ modo | trim }}).
 
-              SOC: {{ soc_nube | int }} % → {{ objetivo }} % · Casa: {{ bat_casa |
-              int }} % · Nivel: {{ nivel }}'
-      - alias: Subir límite AC si el nivel ha subido (sólo sube)
+              SOC: {{ soc_nube | int }} % → {{ objetivo | trim }} % · Nivel: {{ nivel
+              }}'
+      - alias: Subir límite AC si el objetivo ha subido (sólo sube)
         if:
         - condition: template
           value_template: '{{ limite_ac | int > limite_ac_actual }}'
@@ -3602,7 +3624,16 @@
             entity_id: number.ioniq_ac_charging_limit
           data:
             value: '{{ limite_ac }}'
-  - alias: '5. Aviso: llegó a casa con batería baja y sin enchufar'
+  - alias: 5. Apagar Forzar carga al alcanzar su objetivo
+    if:
+    - condition: template
+      value_template: '{{ forzada and soc_nube >= 0 and soc | float >= objetivo_forzado
+        }}'
+    then:
+    - action: input_boolean.turn_off
+      target:
+        entity_id: input_boolean.ems_ev_forzar_carga
+  - alias: '6. Aviso: llegó a casa con batería baja y sin enchufar'
     if:
     - condition: template
       value_template: "{{ trigger.id | default('') == 'llegada_casa' and not enchufado_nube\n
@@ -3613,7 +3644,7 @@
         title: "HA-EMS EV - \U0001F697 Ioniq sin enchufar"
         message: SOC {{ soc_nube | int }} % · {{ autonomia | int }} km · Nivel {{
           nivel }}
-  - alias: '6. Debug (notificación persistente si debug: true)'
+  - alias: '7. Debug (notificación persistente si debug: true)'
     if:
     - condition: template
       value_template: '{{ debug }}'
@@ -3621,23 +3652,24 @@
     - action: persistent_notification.create
       data:
         title: "\U0001F41E EMS EV"
-        message: '{{ now().strftime(''%H:%M'') }} · disparador={{ trigger.id | default(trigger.platform
-          | default(''manual'')) }} · acción={{ accion | trim }}
+        message: '{{ now().strftime(''%H:%M'') }} · disparador={{ trigger.id | default(''otro'')
+          }} · acción={{ accion | trim }} · modo={{ modo | trim }}
 
-          nivel={{ nivel }} · objetivo={{ objetivo }} % (nivel {{ objetivo_nivel }}
-          / sesión {{ objetivo_sesion }}, AC {{ limite_ac }})
+          nivel={{ nivel }} · objetivo={{ objetivo | trim }} % (nivel {{ objetivo_nivel
+          }} / sesión {{ objetivo_sesion }} / forzado {{ objetivo_forzado if forzada
+          else ''-'' }}, AC {{ limite_ac }})
 
-          SOC nube={{ soc_nube }} % · SOC est={{ soc }} % · SOC inicio={{ soc_inicio
-          }} % · cargado={{ energia_cargada }} kWh
+          SOC nube={{ soc_nube }} % · SOC est={{ soc | trim }} % · SOC inicio={{ soc_inicio
+          }} % · cargado={{ energia_cargada | trim }} kWh
 
           medidor={{ potencia_coche | int }} W · cargando={{ cargando }} (rampa={{
-          inicio_reciente }})
+          inicio_reciente }}) · pausa_ok={{ pausa_ok }}
 
           nube: casa={{ en_casa_nube }} enchufe={{ enchufado_nube }} motor={{ motor_nube
           }} · datos {{ edad_datos_min }} min · datos_ok={{ datos_ok }} · adoptar={{
           adoptar }}
 
-          casa={{ bat_casa }} % · motivo_parar={{ motivo_parar | trim }}'
+          motivo_parar={{ motivo_parar | trim }}'
   mode: queued
   max: 3
   max_exceeded: silent
