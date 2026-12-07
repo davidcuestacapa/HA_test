@@ -3670,6 +3670,8 @@
           adoptar }}
 
           motivo_parar={{ motivo_parar | trim }}'
+  trace:
+    stored_traces: 100
   mode: queued
   max: 3
   max_exceeded: silent
