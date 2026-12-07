@@ -1,0 +1,41 @@
+# Pegar en configuration.yaml (o en un paquete). Si ya tienes una clave
+# "template:", añade este bloque "- trigger: ..." dentro de la que ya existe.
+# Después: Herramientas para desarrolladores → YAML → Recargar entidades de plantilla.
+#
+# Sensores basados en disparador: sólo cambian cuando la automatización
+# "EMS EV - Registro de ciclos" lanza el evento ems_ev_ciclo_registrado, y
+# conservan su valor tras reiniciar. state_class: measurement → estadísticas a
+# largo plazo (gráficas por semana / mes en la tarjeta de estadísticas).
+
+template:
+  - trigger:
+      - trigger: event
+        event_type: ems_ev_ciclo_registrado
+    sensor:
+      - name: EMS EV km último ciclo
+        unique_id: ems_ev_km_ultimo_ciclo
+        unit_of_measurement: km
+        state_class: measurement
+        icon: mdi:map-marker-distance
+        state: "{{ trigger.event.data.km }}"
+        attributes:
+          km_esperados: "{{ trigger.event.data.km_esperados }}"
+          soc_fin_carga: "{{ trigger.event.data.soc_fin }}"
+          soc_inicio_carga: "{{ trigger.event.data.soc_ini }}"
+          kwh: "{{ trigger.event.data.kwh }}"
+          odometro: "{{ trigger.event.data.odometro }}"
+          registrado: "{{ now().isoformat() }}"
+
+      - name: EMS EV consumo real
+        unique_id: ems_ev_consumo_real
+        unit_of_measurement: kWh/100km
+        state_class: measurement
+        icon: mdi:lightning-bolt-circle
+        state: "{{ trigger.event.data.consumo }}"
+
+      - name: EMS EV precisión autonomía
+        unique_id: ems_ev_precision_autonomia
+        unit_of_measurement: "%"
+        state_class: measurement
+        icon: mdi:target
+        state: "{{ trigger.event.data.precision }}"
