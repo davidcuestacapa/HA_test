@@ -4449,3 +4449,199 @@
       id: aparece
     then: []
   mode: queued
+- id: '1796661189867'
+  alias: EMS EV - Registro de ciclos carga (km reales vs autonomía)
+  description: 'Registra cada CICLO entre dos cargas en casa para comparar los km
+    esperados (autonomía) con los realizados (odómetro) y calcular el consumo real.
+
+    · FIN de carga en casa (medidor < 1000 W 5 min): un refresco de la nube (el coche
+    sigue despierto) y guarda odómetro, SOC y autonomía en los helpers ems_ev_*_fin_carga.
+
+    · INICIO de la siguiente carga en casa (medidor > 1000 W 1 min): espera datos
+    frescos (el bucle de refresco ya los pide), calcula el ciclo y guarda km, consumo
+    (kWh/100 km) y precisión de la autonomía en input_number. Tres sensores de plantilla
+    (creados desde la UI, con clase de estado "medición") los copian para tener estadísticas
+    a largo plazo.
+
+    · CICLO NO VÁLIDO: si el SOC sube ≥ 3 % estando fuera de casa (carga en electrolinera)
+    se marca input_boolean.ems_ev_registro_ciclo_invalido y ese ciclo  no se registra.
+    También se descartan ciclos < min_km o < min_soc_usado (el redondeo del SOC los
+    falsea) y las pausas dentro de una misma sesión de carga.
+
+    Independiente del EMS de carga: sólo lee datos, nunca controla el coche.'
+  triggers:
+  - alias: Inicio de carga en casa
+    trigger: numeric_state
+    entity_id: sensor.m_ext_coche_coche_consumo
+    above: 1000
+    for: 00:01:00
+    id: inicio
+  - alias: Fin de carga en casa
+    trigger: numeric_state
+    entity_id: sensor.m_ext_coche_coche_consumo
+    below: 1000
+    for: 00:05:00
+    id: fin
+  - alias: SOC cambia (para detectar cargas fuera de casa)
+    trigger: state
+    entity_id: sensor.ioniq_ev_battery_level
+    not_from:
+    - unavailable
+    - unknown
+    not_to:
+    - unavailable
+    - unknown
+    id: soc_cambia
+  actions:
+  - alias: Configuración
+    variables:
+      capacidad_kwh: 38.3
+      min_km: 10
+      min_soc_usado: 5
+      subida_fuera_casa: 3
+      datos_frescos_min: 5
+      espera_datos_min: 6
+      sensor_actualizacion: sensor.ioniq_last_updated_at
+      boton_refresco: button.ioniq_force_refresh
+  - alias: Según el disparador
+    choose:
+    - alias: Carga fuera de casa → ciclo no válido
+      conditions:
+      - condition: trigger
+        id: soc_cambia
+      - condition: template
+        value_template: "{{ states('device_tracker.ioniq_location') not in ['home',
+          'En Casa']\n   and trigger.to_state.state | float(0)\n       - trigger.from_state.state
+          | float(0) >= subida_fuera_casa }}"
+      sequence:
+      - action: input_boolean.turn_on
+        target:
+          entity_id: input_boolean.ems_ev_registro_ciclo_invalido
+        data: {}
+    - alias: Fin de carga en casa → guardar odómetro, SOC y autonomía
+      conditions:
+      - condition: trigger
+        id: fin
+      sequence:
+      - alias: Antigüedad de los datos del coche
+        variables:
+          edad_min: "{% set u = as_datetime(states(sensor_actualizacion), none) %}
+            {{ 999 if u is none\n   else ((now() - (u | as_local)).total_seconds()
+            / 60) | round(1) }}"
+      - alias: Un refresco al terminar si los datos no son recientes
+        if:
+        - condition: template
+          value_template: '{{ edad_min > datos_frescos_min }}'
+        then:
+        - variables:
+            marca: '{{ as_timestamp(states(sensor_actualizacion), 0) }}'
+        - action: button.press
+          continue_on_error: true
+          target:
+            entity_id: '{{ boton_refresco }}'
+          data: {}
+        - wait_template: '{{ as_timestamp(states(sensor_actualizacion), 0) > marca
+            }}'
+          timeout:
+            minutes: '{{ espera_datos_min }}'
+          continue_on_timeout: true
+        - delay:
+            seconds: 5
+      - alias: Guardar sólo si los datos son válidos
+        if:
+        - condition: template
+          value_template: "{{ has_value('sensor.ioniq_odometer')\n   and has_value('sensor.ioniq_ev_battery_level')\n
+            \  and has_value('sensor.ioniq_ev_range') }}"
+        then:
+        - action: input_number.set_value
+          target:
+            entity_id: input_number.ems_ev_registro_odometro_fin_carga
+          data:
+            value: '{{ states(''sensor.ioniq_odometer'') | float }}'
+        - action: input_number.set_value
+          target:
+            entity_id: input_number.ems_ev_registro_soc_fin_carga
+          data:
+            value: '{{ states(''sensor.ioniq_ev_battery_level'') | float }}'
+        - action: input_number.set_value
+          target:
+            entity_id: input_number.ems_ev_registro_autonomia_fin_carga
+          data:
+            value: '{{ states(''sensor.ioniq_ev_range'') | float }}'
+        - alias: Empieza un ciclo nuevo y limpio
+          action: input_boolean.turn_off
+          target:
+            entity_id: input_boolean.ems_ev_registro_ciclo_invalido
+    - alias: Inicio de carga en casa → calcular el ciclo
+      conditions:
+      - condition: trigger
+        id: inicio
+      sequence:
+      - alias: Esperar datos frescos (el bucle de refresco los pide al empezar)
+        wait_template: "{% set u = as_datetime(states(sensor_actualizacion), none)
+          %} {{ u is not none\n   and (now() - (u | as_local)).total_seconds() / 60
+          <= datos_frescos_min }}"
+        timeout:
+          minutes: '{{ espera_datos_min }}'
+        continue_on_timeout: true
+      - alias: Cálculo del ciclo
+        variables:
+          odo_fin: '{{ states(''input_number.ems_ev_registro_odometro_fin_carga'')
+            | float(0) }}'
+          soc_fin: '{{ states(''input_number.ems_ev_registro_soc_fin_carga'') | float(0)
+            }}'
+          aut_fin: '{{ states(''input_number.ems_ev_registro_autonomia_fin_carga'')
+            | float(0) }}'
+          odo_ini: '{{ states(''sensor.ioniq_odometer'') | float(0) }}'
+          soc_ini: '{{ states(''sensor.ioniq_ev_battery_level'') | float(-1) }}'
+          aut_ini: '{{ states(''sensor.ioniq_ev_range'') | float(-1) }}'
+          invalido: '{{ is_state(''input_boolean.ems_ev_registro_ciclo_invalido'',
+            ''on'') }}'
+          km: '{{ (odo_ini - odo_fin) | round(1) }}'
+          km_esperados: '{{ (aut_fin - aut_ini) | round(0) }}'
+          soc_usado: '{{ (soc_fin - soc_ini) | round(1) }}'
+          kwh: '{{ (soc_usado / 100 * capacidad_kwh) | round(2) }}'
+          valido: "{{ odo_fin > 0 and odo_ini > 0 and soc_ini >= 0 and aut_ini >=
+            0\n   and not invalido and km >= min_km and soc_usado >= min_soc_usado\n
+            \  and km_esperados > 0 }}"
+      - alias: Registrar el ciclo
+        if:
+        - condition: template
+          value_template: '{{ valido }}'
+        then:
+        - variables:
+            consumo: '{{ (kwh / km * 100) | round(1) }}'
+            precision: '{{ (km / km_esperados * 100) | round(0) }}'
+        - alias: Guardar resultados (los sensores de plantilla los copian con estadísticas)
+          action: input_number.set_value
+          target:
+            entity_id: input_number.ems_ev_km_ultimo_ciclo
+          data:
+            value: '{{ km }}'
+        - action: input_number.set_value
+          target:
+            entity_id: input_number.ems_ev_consumo_ultimo_ciclo
+          data:
+            value: '{{ consumo }}'
+        - action: input_number.set_value
+          target:
+            entity_id: input_number.ems_ev_precision_autonomia
+          data:
+            value: '{{ [precision, 300] | min }}'
+        - action: script.notificar_a_administradores
+          data:
+            title: "HA-EMS EV - \U0001F4CA Ciclo registrado"
+            message: '{{ km }} km reales / {{ km_esperados }} km esperados ({{ precision
+              }} %)
+
+              SOC {{ soc_fin | int }} % → {{ soc_ini | int }} % · {{ kwh }} kWh ·
+              {{ consumo }} kWh/100 km'
+      - alias: Cerrar el ciclo (evita contarlo dos veces si la carga hace pausas)
+        action: input_number.set_value
+        target:
+          entity_id: input_number.ems_ev_registro_odometro_fin_carga
+        data:
+          value: 0
+  mode: queued
+  max: 5
+  max_exceeded: silent
