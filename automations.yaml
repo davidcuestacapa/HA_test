@@ -2962,9 +2962,10 @@
   mode: single
 - id: '1792670330154'
   alias: EMS Clima - Persianas laterales por ganancia térmica (fachada SE) v7
-  description: 'Ciclo único: abre con sol útil (az 130-150°, elev >16°, lux >2890),
-    EMS en Auto y máxima del día <24 °C. Espera dentro de la misma ejecución hasta
-    que deje de cumplirse y cierra. Solo cierra lo que ha abierto.'
+  description: 'Ciclo único: abre con sol útil (az 130-155°, lux >2890), EMS en Auto
+    y máxima del día <24 °C. Espera dentro de la misma ejecución hasta que deje de
+    cumplirse y cierra. Solo cierra lo que ha abierto. v6 Se quita diparador y condición
+    elev >16°'
   triggers:
   - trigger: numeric_state
     entity_id: sensor.sun_solar_azimuth
@@ -3013,10 +3014,9 @@
     condition: state
     entity_id: input_select.ems_modo_climatizacion
     state: Auto
-  - alias: Día fresco
-    condition: template
-    value_template: '{{ states(''input_number.temperatura_maxima_hoy'') | float(25)
-      < 24 }}'
+  - condition: numeric_state
+    entity_id: input_number.temperatura_maxima_hoy
+    below: 24
   actions:
   - alias: Abrir para ganancia solar
     action: scene.turn_on
