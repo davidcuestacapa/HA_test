@@ -4355,3 +4355,72 @@
     data:
       value: '{{ pronostico[''weather.forecast_casa''].forecast[0].temperature }}'
   mode: single
+- id: '1796636684950'
+  alias: EMS Calibración Sol/Sombra Este - Registro de horizonte solar (fachada SE)
+  description: Registra azimut/elevación cuando el sensor este detecta sol directo
+    (>=2890) y cuando lo pierde (<2500). Sirve para construir la máscara de horizonte.
+  triggers:
+  - trigger: numeric_state
+    entity_id: sensor.presencia_ext_este_illuminance
+    above: 2889
+    for:
+      minutes: 1
+    id: aparece
+    alias: Sol directo detectado
+  - trigger: numeric_state
+    entity_id: sensor.presencia_ext_este_illuminance
+    below: 2500
+    for:
+      minutes: 1
+    id: desaparece
+    alias: Sol directo perdido
+  conditions:
+  - condition: state
+    entity_id: sun.sun
+    state: above_horizon
+    alias: Solo de día
+  actions:
+  - variables:
+      az: '{{ states(''sensor.sun_solar_azimuth'') | float(0) | round(1) }}'
+      el: '{{ states(''sensor.sun_solar_elevation'') | float(0) | round(1) }}'
+      lux: '{{ states(''sensor.presencia_ext_este_illuminance'') }}'
+      nubes: '{{ state_attr(''weather.forecast_casa'', ''cloud_coverage'') }}'
+      evento: '{{ ''APARECE'' if trigger.id == ''aparece'' else ''DESAPARECE'' }}'
+  - alias: CSV permanente
+    action: notify.send_message
+    target:
+      entity_id: notify.file_horizonte_sol
+    data:
+      message: '{{ now().strftime(''%Y-%m-%d %H:%M'') }};{{ evento }};{{ az }};{{
+        el }};{{ lux }};{{ nubes }}'
+    enabled: false
+  - alias: Registro (Logbook)
+    action: logbook.log
+    data:
+      name: Horizonte solar
+      message: '{{ evento }} az {{ az }}° el {{ el }}° ({{ lux }} lx, nubes {{ nubes
+        }}%)'
+      entity_id: sensor.presencia_ext_este_illuminance
+  - alias: Notificación persistente
+    action: persistent_notification.create
+    data:
+      notification_id: horizonte_{{ now().strftime('%Y%m%d_%H%M') }}
+      title: Sol {{ evento | lower }} – fachada SE
+      message: Azimut {{ az }}°, elevación {{ el }}°, {{ lux }} lx, nubes {{ nubes
+        }}%
+  - action: script.turn_on
+    metadata: {}
+    target:
+      entity_id: script.notificar_con_mensaje_de_voz
+    data:
+      variables:
+        zona: surface cocina
+        title: Sol directo en fachada sureste.  Azimut {{ az | round(0) }}, elevación
+          {{ el | round(0) }}.
+    continue_on_error: true
+  - alias: Aviso de voz (solo cuando aparece)
+    if:
+    - condition: trigger
+      id: aparece
+    then: []
+  mode: queued
