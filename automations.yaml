@@ -4631,11 +4631,18 @@
         - action: script.notificar_a_administradores
           data:
             title: "HA-EMS EV - \U0001F4CA Ciclo registrado"
-            message: '{{ km }} km reales / {{ km_esperados }} km esperados ({{ precision
-              }} %)
-
-              SOC {{ soc_fin | int }} % → {{ soc_ini | int }} % · {{ kwh }} kWh ·
-              {{ consumo }} kWh/100 km'
+            message: "\U0001F552 Hora: {{ now().strftime('%H:%M') }}     {{ km }}
+              km reales / {{ km_esperados }} km esperados ({{ precision }} %)\nSOC
+              {{ soc_fin | int }} % → {{ soc_ini | int }} % · {{ kwh }} kWh · {{ consumo
+              }} kWh/100 km"
+        - action: persistent_notification.create
+          metadata: {}
+          data:
+            message: "\U0001F552 Hora: {{ now().strftime('%H:%M') }}   {{ km }} km
+              reales / {{ km_esperados }} km esperados ({{ precision }} %)    SOC
+              {{ soc_fin | int }} % → {{ soc_ini | int }} % · {{ kwh }} kWh · {{ consumo
+              \  }} kWh/100 km"
+            title: "HA-EMS EV - \U0001F4CA Ciclo registrado"
       - alias: Cerrar el ciclo (evita contarlo dos veces si la carga hace pausas)
         action: input_number.set_value
         target:
