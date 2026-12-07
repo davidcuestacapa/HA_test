@@ -4332,3 +4332,26 @@
         continue_on_timeout: true
   mode: single
   max_exceeded: silent
+- id: '1796633773839'
+  alias: EMS Temperatura - Actualizar ayudante de temperatura máxima de hoy
+  triggers:
+  - trigger: time
+    at:
+    - 01:00:00
+    - 06:00:00
+    - '12:00:00'
+  - trigger: homeassistant
+    event: start
+  actions:
+  - action: weather.get_forecasts
+    target:
+      entity_id: weather.forecast_casa
+    data:
+      type: daily
+    response_variable: pronostico
+  - action: input_number.set_value
+    target:
+      entity_id: input_number.temperatura_maxima_hoy
+    data:
+      value: '{{ pronostico[''weather.forecast_casa''].forecast[0].temperature }}'
+  mode: single
