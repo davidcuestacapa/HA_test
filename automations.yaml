@@ -4461,9 +4461,9 @@
 
     · INICIO de la siguiente carga en casa (medidor > 1000 W 1 min): espera datos
     frescos (el bucle de refresco ya los pide), calcula el ciclo y guarda km, consumo
-    (kWh/100 km) y precisión de la autonomía en input_number. Tres sensores de plantilla
-    (creados desde la UI, con clase de estado "medición") los copian para tener estadísticas
-    a largo plazo.
+    (kWh/100 km) y precisión de la autonomía, y lanza el evento ems_ev_ciclo_registrado.
+    Tres sensores de plantilla con disparador (templates.yaml) lo recogen y guardan
+    estadísticas a largo plazo.
 
     · CICLO NO VÁLIDO: si el SOC sube ≥ 3 % estando fuera de casa (carga en electrolinera)
     se marca input_boolean.ems_ev_registro_ciclo_invalido y ese ciclo  no se registra.
@@ -4614,22 +4614,17 @@
         - variables:
             consumo: '{{ (kwh / km * 100) | round(1) }}'
             precision: '{{ (km / km_esperados * 100) | round(0) }}'
-        - alias: Guardar resultados (los sensores de plantilla los copian con estadísticas)
-          action: input_number.set_value
-          target:
-            entity_id: input_number.ems_ev_km_ultimo_ciclo
-          data:
-            value: '{{ km }}'
-        - action: input_number.set_value
-          target:
-            entity_id: input_number.ems_ev_consumo_ultimo_ciclo
-          data:
-            value: '{{ consumo }}'
-        - action: input_number.set_value
-          target:
-            entity_id: input_number.ems_ev_precision_autonomia
-          data:
-            value: '{{ [precision, 300] | min }}'
+        - alias: Avisar a los sensores de plantilla (templates.yaml)
+          event: ems_ev_ciclo_registrado
+          event_data:
+            km: '{{ km }}'
+            km_esperados: '{{ km_esperados }}'
+            soc_fin: '{{ soc_fin }}'
+            soc_ini: '{{ soc_ini }}'
+            kwh: '{{ kwh }}'
+            odometro: '{{ odo_ini }}'
+            consumo: '{{ consumo }}'
+            precision: '{{ [precision, 300] | min }}'
         - action: script.notificar_a_administradores
           data:
             title: "HA-EMS EV - \U0001F4CA Ciclo registrado"
