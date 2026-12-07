@@ -2961,117 +2961,110 @@
             }}"
   mode: single
 - id: '1792670330154'
-  alias: EMS Clima - Apertura de todas persianas laterales por ganancia térmica (Fachada
-    sureste) v4
-  description: "Abre las persianas laterales para ganancia térmica matutina/mediodía
-    según azimut, lux,  temperatura exterior fresca (< 22°C) y EMS en modo Auto.\nCierra
-    al finalizar la ventana solar.\" \nAZIMUT:-Superar por arriba casa Ruben (en verano
-    sol más alto y entra + sol) desde 155º 11Dic  - 115º Ago \nPENDIENTE: ajustar
-    en SEP-OCT ACIMUT AL SUPERAR CASA RUBEN (TEMP 130º)\nAntes: Enfoque Controlando
-    la protección solar y apertura dinámicas de persianas laterales según azimut,
-    iluminancia exterior (lux), elevación solar, temperatura exterior y estado EMS."
+  alias: EMS Clima - Persianas laterales por ganancia térmica (fachada SE) v7
+  description: 'Ciclo único: abre con sol útil (az 130-150°, elev >16°, lux >2890),
+    EMS en Auto y máxima del día <24 °C. Espera dentro de la misma ejecución hasta
+    que deje de cumplirse y cierra. Solo cierra lo que ha abierto.'
   triggers:
   - trigger: numeric_state
-    entity_id:
-    - sensor.sun_solar_azimuth
+    entity_id: sensor.sun_solar_azimuth
     above: 130
-    below: 150
-    id: ventana_lateral_inicio
-    note: 'Trigger: Azimut entra en rango lateral este/sur (140° - 160°)'
-  - trigger: numeric_state
-    entity_id:
-    - sensor.sun_solar_azimuth
-    above: 150
-    id: fin_ventana_lateral
-    note: 'Trigger: Azimut supera los 160° (Fin de ventana de ganancia)'
+    alias: Entra en ventana de azimut
   - trigger: numeric_state
     entity_id: sensor.presencia_ext_este_illuminance
-    above: 2890
+    above: 2889
     for:
       minutes: 3
-    id: luz_alta_este
-    note: 'Trigger: Illuminancia alta en sensor este/sur (> 2890 lux)'
-  - trigger: numeric_state
-    entity_id: sensor.presencia_ext_este_illuminance
-    below: 2500
+    alias: Sol directo en fachada
+  - trigger: template
+    value_template: "{{ not states('sensor.presencia_ext_este_illuminance') | is_number\n
+      \  and state_attr('weather.forecast_casa', 'cloud_coverage') | float(100) <
+      30 }}\n"
     for:
-      minutes: 5
-    id: luz_baja_este
-    note: 'Trigger: Caída de luz sostenida en sensor este/sur (< 2500 lux)'
+      minutes: 3
+    alias: Respaldo - sensor lux caído y cielo despejado
   - trigger: state
-    entity_id:
-    - input_select.ems_modo_climatizacion
-    id: cambio_modo_ems
+    entity_id: input_select.ems_modo_climatizacion
+    to: Auto
+    alias: EMS pasa a Auto
+  - trigger: numeric_state
+    entity_id: input_number.temperatura_maxima_hoy
+    below: 24
+    alias: Máxima del día baja de 24
+  - trigger: homeassistant
+    event: start
+    alias: Arranque de HA
   conditions:
-  - condition: numeric_state
+  - alias: Azimut en ventana
+    condition: numeric_state
+    entity_id: sensor.sun_solar_azimuth
+    above: 130
+    below: 155
+  - alias: Elevación mínima
+    condition: numeric_state
     entity_id: sensor.sun_solar_elevation
     above: 16
-    note: '# 1. Elevación solar mínima: Asegura radiación efectiva (> 16°)'
-  - condition: numeric_state
-    entity_id: weather.forecast_casa
-    attribute: cloud_coverage
-    below: 30
-    note: '# 2. Cobertura nubosa: Cielo despejado o con menos de 30% de nubes'
+  - alias: Sol directo (lux, o nubosidad si el sensor no responde)
+    condition: template
+    value_template: "{% set lux = states('sensor.presencia_ext_este_illuminance')
+      %} {% if lux | is_number %}\n  {{ lux | float > 2889 }}\n{% else %}\n  {{ state_attr('weather.forecast_casa',
+      'cloud_coverage') | float(100) < 30 }}\n{% endif %}\n"
+  - alias: EMS en Auto
+    condition: state
+    entity_id: input_select.ems_modo_climatizacion
+    state: Auto
+  - alias: Día fresco
+    condition: template
+    value_template: '{{ states(''input_number.temperatura_maxima_hoy'') | float(25)
+      < 24 }}'
   actions:
-  - choose:
-    - conditions:
-      - condition: trigger
-        id:
-        - ventana_lateral_inicio
-        - luz_alta_este
-        note: Disparado por inicio de ventana lateral o subida de iluminancia
-      - condition: state
-        entity_id: input_select.ems_modo_climatizacion
-        state:
-        - Auto
-        note: '# 2. Estado EMS: Autoriza ganancia térmica exclusivamente en modo Auto
-          (transición/invierno)'
-      - condition: numeric_state
-        entity_id: sensor.sun_solar_azimuth
-        above: 130
-        below: 160
-        note: Azimut confirmado en rango (140° - 160°)
-      - condition: numeric_state
-        entity_id: sensor.presencia_ext_este_illuminance
-        above: 2890
-        note: Iluminancia este/sur confirma sol directo
-      - condition: numeric_state
-        entity_id: sensor.cerce_outdoor_temperature
-        below: 22
-        note: '# 3. Validación térmica exterior: Temperatura inferior a 22°C (garantiza
-          día fresco apto para ganancia solar)'
-      sequence:
-      - action: scene.turn_on
-        target:
-          entity_id: scene.persianas_laterales_abrir_cuando_hay_sol
-        note: 'Activar escena: Apertura de persianas laterales para ganancia solar'
-      alias: '# 1. Apertura lateral por ganancia térmica y frío exterior'
-    - conditions:
-      - condition: trigger
-        id:
-        - fin_ventana_lateral
-        - luz_baja_este
-        note: Disparado por fin de ventana solar o pérdida de iluminancia
-      sequence:
-      - choose:
-        - conditions:
-          - condition: state
-            entity_id: input_boolean.familia_en_casa
-            state: 'on'
-            note: Familia presente en la vivienda
-          sequence:
-          - action: scene.turn_on
-            target:
-              entity_id: scene.segun_sol_persianas_laterales_cerrar_parcial_todas
-            note: 'Activar escena: Cierre parcial de confort (Familia en casa)'
-          alias: 'Subpaso A: Cierre parcial por confort'
-        default:
-        - action: scene.turn_on
-          target:
-            entity_id: scene.segun_sol_persianas_laterales_cerrar_todas
-          note: 'Activar escena: Cierre total de seguridad (Casa vacía)'
-      alias: '# 2. Cierre por fin de ventana solar o caída de luz'
+  - alias: Abrir para ganancia solar
+    action: scene.turn_on
+    target:
+      entity_id: scene.persianas_laterales_abrir_cuando_hay_sol
+  - alias: Esperar a que deje de cumplirse
+    wait_for_trigger:
+    - trigger: numeric_state
+      entity_id: sensor.sun_solar_azimuth
+      above: 150
+      alias: Fin de ventana
+    - trigger: numeric_state
+      entity_id: sensor.presencia_ext_este_illuminance
+      below: 2500
+      for:
+        minutes: 5
+      alias: Se pierde el sol
+    - trigger: template
+      value_template: "{{ not states('sensor.presencia_ext_este_illuminance') | is_number\n
+        \  and state_attr('weather.forecast_casa', 'cloud_coverage') | float(100)
+        >= 30 }}\n"
+      for:
+        minutes: 10
+      alias: Respaldo - sensor lux caído y se nubla
+    - trigger: state
+      entity_id: input_select.ems_modo_climatizacion
+      from: Auto
+      alias: EMS sale de Auto
+    timeout: 03:00:00
+    continue_on_timeout: true
+  - alias: Cerrar
+    if:
+    - condition: state
+      entity_id: input_boolean.familia_en_casa
+      state: 'on'
+      alias: Familia en casa
+    then:
+    - alias: Cierre parcial de confort
+      action: scene.turn_on
+      target:
+        entity_id: scene.segun_sol_persianas_laterales_cerrar_parcial_todas
+    else:
+    - alias: Cierre total (casa vacía)
+      action: scene.turn_on
+      target:
+        entity_id: scene.segun_sol_persianas_laterales_cerrar_todas
   mode: single
+  max_exceeded: silent
 - id: '1793348302346'
   alias: EMS Clima - Aviso para cambio de modo estacional Auto a Forzar verano . PTE
     aviso inverso
