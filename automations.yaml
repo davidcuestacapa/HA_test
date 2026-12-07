@@ -4416,7 +4416,7 @@
       variables:
         zona: surface cocina
         title: Sol directo en fachada sureste.  Azimut {{ az | round(0) }}, elevación
-          {{ el | round(0) }}.
+          {{ el | round(0) }}, Iluminancia este {{ lux | round(0) }}
     continue_on_error: true
   - alias: Aviso de voz (solo cuando aparece)
     if:
