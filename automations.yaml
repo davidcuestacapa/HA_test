@@ -2989,23 +2989,24 @@
     to: Auto
     alias: EMS pasa a Auto
   - trigger: numeric_state
-    entity_id: input_number.temperatura_maxima_hoy
+    entity_id:
+    - input_number.ems_temperatura_maxima_hoy
     below: 24
     alias: Máxima del día baja de 24
   - trigger: homeassistant
     event: start
     alias: Arranque de HA
+  - trigger: numeric_state
+    entity_id:
+    - sensor.sun_solar_elevation
+    above: 15.5
   conditions:
   - alias: Azimut en ventana
     condition: numeric_state
     entity_id: sensor.sun_solar_azimuth
     above: 130
     below: 155
-  - alias: Elevación mínima
-    condition: numeric_state
-    entity_id: sensor.sun_solar_elevation
-    above: 15
-  - alias: Sol directo (lux, o nubosidad si el sensor no responde)
+  - alias: Sol directo (lux sensor fachada o si no responde, nubosidad <30% )
     condition: template
     value_template: "{% set lux = states('sensor.presencia_ext_este_illuminance')
       %} {% if lux | is_number %}\n  {{ lux | float > 2889 }}\n{% else %}\n  {{ state_attr('weather.forecast_casa',
@@ -3015,7 +3016,7 @@
     entity_id: input_select.ems_modo_climatizacion
     state: Auto
   - condition: numeric_state
-    entity_id: input_number.temperatura_maxima_hoy
+    entity_id: input_number.ems_temperatura_maxima_hoy
     below: 24
   actions:
   - alias: Abrir para ganancia solar
@@ -3030,7 +3031,7 @@
       alias: Fin de ventana
     - trigger: numeric_state
       entity_id: sensor.presencia_ext_este_illuminance
-      below: 2500
+      below: 2600
       for:
         minutes: 5
       alias: Se pierde el sol
