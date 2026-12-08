@@ -4380,7 +4380,7 @@
     response_variable: pronostico
   - action: input_number.set_value
     target:
-      entity_id: input_number.temperatura_maxima_hoy
+      entity_id: input_number.ems_temperatura_maxima_hoy
     data:
       value: '{{ pronostico[''weather.forecast_casa''].forecast[0].temperature }}'
   mode: single
