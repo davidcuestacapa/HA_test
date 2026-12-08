@@ -3004,7 +3004,7 @@
   - alias: Elevación mínima
     condition: numeric_state
     entity_id: sensor.sun_solar_elevation
-    above: 16
+    above: 15
   - alias: Sol directo (lux, o nubosidad si el sensor no responde)
     condition: template
     value_template: "{% set lux = states('sensor.presencia_ext_este_illuminance')
