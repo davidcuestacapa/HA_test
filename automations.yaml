@@ -3026,8 +3026,9 @@
   - alias: Esperar a que deje de cumplirse
     wait_for_trigger:
     - trigger: numeric_state
-      entity_id: sensor.sun_solar_azimuth
-      above: 150
+      entity_id:
+      - sensor.sun_solar_azimuth
+      above: 155
       alias: Fin de ventana
     - trigger: numeric_state
       entity_id: sensor.presencia_ext_este_illuminance
