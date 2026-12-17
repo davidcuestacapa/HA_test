@@ -1688,16 +1688,18 @@
         - 'on'
       sequence:
       - if:
-        - condition: device
-          type: is_on
-          device_id: f77c25f378f1cf5f0c783ec39eb16e1b
-          entity_id: 184da4ff5d2aa3df02be0f5e982cba2e
-          domain: switch
+        - condition: switch.is_on
+          target:
+            device_id: 36f61002164c7ad7b13050e930911865
+          options:
+            behavior: any
+            for: 00:00:00
         then:
-        - type: turn_off
-          device_id: f77c25f378f1cf5f0c783ec39eb16e1b
-          entity_id: 184da4ff5d2aa3df02be0f5e982cba2e
-          domain: switch
+        - action: switch.turn_off
+          metadata: {}
+          target:
+            device_id: 36f61002164c7ad7b13050e930911865
+          data: {}
       - data:
           title: "⚠️HA-Seguridad -\U0001F3A5Activada privacidad (Apagada corriente
             en cámaras)"
@@ -1714,16 +1716,18 @@
             {{  states('binary_sensor.sensor_puerta_ppal_window') }}"
     default:
     - if:
-      - condition: device
-        type: is_off
-        device_id: f77c25f378f1cf5f0c783ec39eb16e1b
-        entity_id: 184da4ff5d2aa3df02be0f5e982cba2e
-        domain: switch
+      - condition: switch.is_off
+        target:
+          device_id: 36f61002164c7ad7b13050e930911865
+        options:
+          behavior: any
+          for: 00:00:00
       then:
-      - type: turn_on
-        device_id: f77c25f378f1cf5f0c783ec39eb16e1b
-        entity_id: 184da4ff5d2aa3df02be0f5e982cba2e
-        domain: switch
+      - action: switch.turn_on
+        metadata: {}
+        target:
+          device_id: 36f61002164c7ad7b13050e930911865
+        data: {}
       - delay:
           hours: 0
           minutes: 0
@@ -1748,8 +1752,8 @@
       data: {}
       target:
         device_id:
-        - 75c2d509d55238392624f51eba1331b5
-        - c8e1fbb45e0de6869ca1c708ecaddc31
+        - b5d05e73d690c7ecabddf2765306e8f8
+        - c5e0b24ced03bd27628b01f059584774
   mode: restart
 - id: '1764445101966'
   alias: Aerotermia - Control IA (según batería y FV)
