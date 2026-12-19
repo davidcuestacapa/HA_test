@@ -1279,45 +1279,6 @@
     data:
       message: asfdasdfasdf
   mode: single
-- id: '1761470277842'
-  alias: Alerta - Restauración de temperatura normal en cuarto de instalaciones
-  description: ''
-  triggers:
-  - entity_id: sensor.temperatura_instalaciones_temperature
-    below: 34
-    for:
-      minutes: 2
-    trigger: numeric_state
-  conditions:
-  - condition: template
-    value_template: '{{ (as_timestamp(now()) - as_timestamp(states(''sensor.uptime''),
-      0)) > 300 }}
-
-      '
-  actions:
-  - data:
-      title: "⚠️ Aviso de \U0001F321️✅ Temperatura normal en Cuarto instalaciones"
-      message: 'Detectado en cuarto de instalaciones que {{ trigger.to_state.attributes.friendly_name
-        }} descendió a  {{   trigger.to_state.state }}{{ trigger.to_state.attributes.unit_of_measurement
-        }}
-
-
-        No es urgente pero revisa los equipos eléctricos y ventilación.'
-      notification_id: temp_normal_cuarto
-    action: persistent_notification.create
-  - action: script.notificar_a_familia
-    data:
-      title: "⚠️HA-EMERGENCIA - \U0001F321️✅Aviso de temperatura normal en Cuarto
-        instalaciones"
-      message: "\U0001F552Hora: {{ now().strftime('%H:%M') }} \U0001F50B#Bateria {{
-        states('sensor.inversor_battery') }}% \nDetectado en cuarto de instalaciones
-        que {{ trigger.to_state.attributes.friendly_name }} descendió a  {{   trigger.to_state.state
-        }}{{ trigger.to_state.attributes.unit_of_measurement }}\nNo es urgente pero
-        revisa los equipos eléctricos y ventilación."
-  - action: script.encender_luces_casa_parpadeantes_alertas
-    data:
-      color_name: GREEN
-  mode: single
 - id: '1761470349141'
   alias: Supervisión - Temperatura y Humo en Cuarto de Instalaciones V3
   description: 'Controla alertas por HUMO y TEMPERATURA ELEVADA en el cuarto de instalaciones.
