@@ -4674,14 +4674,33 @@
   - trigger: homeassistant
     event: start
   actions:
-  - variables:
-      encender: '{{ not is_state(''binary_sensor.inversor_ventilador_temperatura_dc'',
-        ''off'') }}'
-  - condition: template
-    value_template: '{{ is_state(''switch.ventilador_inversor'', ''on'') != encender
-      }}'
-  - action: '{{ ''switch.turn_on'' if encender else ''switch.turn_off'' }}'
-    target:
-      entity_id: switch.ventilador_inversor
+  - choose:
+    - alias: Temperatura alta o sin dato → encender
+      conditions:
+      - condition: state
+        entity_id: binary_sensor.inversor_ventilador_temperatura_dc
+        state:
+        - 'on'
+        - unavailable
+        - unknown
+      - condition: state
+        entity_id: switch.ventilador_inversor
+        state: 'off'
+      sequence:
+      - action: switch.turn_on
+        target:
+          entity_id: switch.ventilador_inversor
+    - alias: Temperatura normal → apagar
+      conditions:
+      - condition: state
+        entity_id: binary_sensor.inversor_ventilador_temperatura_dc
+        state: 'off'
+      - condition: state
+        entity_id: switch.ventilador_inversor
+        state: 'on'
+      sequence:
+      - action: switch.turn_off
+        target:
+          entity_id: switch.ventilador_inversor
   mode: queued
   max: 5
