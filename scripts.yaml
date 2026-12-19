@@ -186,63 +186,19 @@ check_cameras_ready_tapo:
   - stop: Cámara fallida
     response_variable: resultado
 camra_tapo_activar_sirena:
-  alias: Alerta - Activar Cameras Tapo
   mode: single
   fields: {}
   sequence:
-  - if:
-    - condition: or
-      conditions:
-      - condition: device
-        type: is_off
-        device_id: f77c25f378f1cf5f0c783ec39eb16e1b
-        entity_id: 184da4ff5d2aa3df02be0f5e982cba2e
-        domain: switch
-      - condition: state
-        entity_id: input_boolean.privacidad_camaras
-        state:
-        - 'on'
-    then:
-    - action: input_boolean.turn_off
-      metadata: {}
-      target:
-        entity_id: input_boolean.privacidad_camaras
-      data: {}
-    - delay:
-        hours: 0
-        minutes: 0
-        seconds: 15
-        milliseconds: 0
-    - if:
-      - condition: or
-        conditions:
-        - condition: device
-          type: is_on
-          device_id: f77c25f378f1cf5f0c783ec39eb16e1b
-          entity_id: 184da4ff5d2aa3df02be0f5e982cba2e
-          domain: switch
-        - condition: state
-          entity_id: input_boolean.privacidad_camaras
-          state:
-          - 'off'
-      then:
-      - delay:
-          hours: 0
-          minutes: 2
-          seconds: 30
-          milliseconds: 0
-      - action: input_boolean.turn_on
-        metadata: {}
-        target:
-          entity_id: input_boolean.privacidad_camaras
-        data: {}
-      else:
-      - data:
-          title: ⚠️ No pudo sonar alarma. Camarás Tapo no activas
-          message: Las cámaras Tapo no están listas. No se activo sirena.
-        action: persistent_notification.create
-        enabled: false
+  - alias: 'SIRENA: activar Yelmo durante 7 s al 25 % de volumen'
+    action: siren.turn_on
+    target:
+      entity_id: siren.yelmo
+    data:
+      volume_level: 0.25
+      duration: '7'
+      tone: Alarm 5
   description: ''
+  alias: Alerta - Activar sirena Yelmo
 check_cameras_ready_ej_scrip_lanzador_con_parametros_bidireccionales:
   sequence:
   - action: light.turn_on
