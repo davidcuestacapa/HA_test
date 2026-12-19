@@ -4655,3 +4655,61 @@
   mode: queued
   max: 5
   max_exceeded: silent
+- id: '1797675076674'
+  alias: Inversor · Ventilador por temperatura DC
+  description: Enciende el ventilador del inversor (enchufe Shelly) cuando el grupo
+    DC pasa de 55 °C y lo apaga por debajo de 50 °C (histéresis de 5 °C). Si el sensor
+    deja de responder, lo deja encendido por seguridad.
+  triggers:
+  - trigger: numeric_state
+    entity_id: sensor.inversor_dc_temperature
+    above: 55
+    for: 00:01:00
+    id: encender
+  - trigger: numeric_state
+    entity_id: sensor.inversor_dc_temperature
+    below: 50
+    for: 00:05:00
+    id: apagar
+  - trigger: state
+    entity_id: sensor.inversor_dc_temperature
+    to:
+    - unavailable
+    - unknown
+    for: 00:05:00
+    id: fallo
+  - trigger: homeassistant
+    event: start
+    id: revisar
+  - trigger: time_pattern
+    minutes: /10
+    id: revisar
+  actions:
+  - variables:
+      t_ok: '{{ has_value(''sensor.inversor_dc_temperature'') }}'
+      t: '{{ states(''sensor.inversor_dc_temperature'') | float(0) }}'
+  - choose:
+    - conditions:
+      - condition: template
+        value_template: "{{ trigger.id in ['encender', 'fallo']\n   or (trigger.id
+          == 'revisar' and (not t_ok or t > 55)) }}"
+      - condition: state
+        entity_id: switch.ventilador_inversor
+        state: 'off'
+      sequence:
+      - action: switch.turn_on
+        target:
+          entity_id: switch.ventilador_inversor
+    - conditions:
+      - condition: template
+        value_template: "{{ trigger.id == 'apagar'\n   or (trigger.id == 'revisar'
+          and t_ok and t < 50) }}"
+      - condition: state
+        entity_id: switch.ventilador_inversor
+        state: 'on'
+      sequence:
+      - action: switch.turn_off
+        target:
+          entity_id: switch.ventilador_inversor
+  mode: queued
+  max: 5
