@@ -1280,7 +1280,7 @@
       message: asfdasdfasdf
   mode: single
 - id: '1761470349141'
-  alias: Supervisión - Temperatura y Humo en Cuarto de Instalaciones V3
+  alias: Supervisión - Temperatura y Humo en Cuarto de Instalaciones >35º V3
   description: 'Controla alertas por HUMO y TEMPERATURA ELEVADA en el cuarto de instalaciones.
     Temperatura alta: >35 °C durante 5 segundos. Normalización: <34 °C durante 2 minutos.
     La diferencia 35/34 °C crea histéresis y evita avisos repetitivos por pequeñas
@@ -1326,14 +1326,11 @@
         - alerta_temperatura_alta
         - alerta_humo
       sequence:
-      - alias: 'SIRENA: activar Yelmo durante 7 s al 25 % de volumen'
-        action: siren.turn_on
+      - action: script.turn_on
+        metadata: {}
+        data: {}
         target:
-          entity_id: siren.yelmo
-        data:
-          volume_level: 0.25
-          duration: '7'
-          tone: Alarm 5
+          entity_id: script.camera_tapo_activar_sirena
       - alias: 'LUCES: hacer parpadear las luces de la casa en ROJO por emergencia'
         action: script.encender_luces_casa_parpadeantes_alertas
         data:
