@@ -2697,70 +2697,6 @@
               }} kWh"
           action: script.notificar_a_administradores
   mode: restart
-- id: '1784733048483'
-  alias: Aviso TEMP Sacar cosas Notificaciones David - Reproducir notificaciones pendientes"
-  description: Lee las notificaciones acumuladas cuando David llega a casa
-  triggers:
-  - entity_id: binary_sensor.sensor_puerta_ppal_window
-    to: 'on'
-    id: puerta
-    trigger: state
-  - entity_id: person.cerceda
-    to: home
-    id: persona
-    trigger: state
-  conditions:
-  - condition: template
-    value_template: '{{ states(''input_text.notificaciones_pendientes_david'') | trim
-      != '''' }}
-
-      '
-  actions:
-  - choose:
-    - conditions:
-      - condition: trigger
-        id: puerta
-      sequence:
-      - wait_template: '{{ is_state(''person.cerceda'', ''home'') }}
-
-          '
-        timeout: 00:03:00
-        continue_on_timeout: true
-      - condition: state
-        entity_id: person.cerceda
-        state: home
-  - variables:
-      avisos: '{{ states(''input_text.notificaciones_pendientes_david'') }}
-
-        '
-      total: '{{ avisos.split(''\n'') | select(''ne'','''') | list | count }}
-
-        '
-      texto_avisos: "{% for linea in avisos.split('\\n') if linea|trim != '' %}\n
-        \ {% set partes = linea.split('|',1) %}\n  Aviso {{ loop.index }}.\n  {{ partes[1]
-        }}.\n{% endfor %}\n"
-  - action: script.notificar_con_mensaje_de_voz
-    data:
-      title: 'David, tienes {{ total }} {% if total == 1 %}
-
-        aviso pendiente.
-
-        {% else %}
-
-        avisos pendientes.
-
-        {% endif %}
-
-        {{ texto_avisos }}
-
-        '
-      zona: surface
-  - target:
-      entity_id: input_text.notificaciones_pendientes_david
-    data:
-      value: ''
-    action: input_text.set_value
-  mode: single
 - id: '1785148027770'
   alias: _test Prueba Assist - Leer notificaciones
   description: Prueba de disparador por conversación
@@ -4665,3 +4601,36 @@
           entity_id: switch.ventilador_inversor
   mode: queued
   max: 5
+- id: '1797681446891'
+  alias: EMS ACS - Aviso continua en Eco más de 48 horas
+  description: ''
+  triggers:
+  - entity_id: water_heater.instalaciones_dhw
+    attribute: operation_mode
+    to: Eco
+    for:
+      hours: 24
+    trigger: state
+  conditions:
+  - condition: state
+    entity_id: water_heater.instalaciones_dhw
+    attribute: operation_mode
+    state: Eco
+  actions:
+  - data:
+      title: ⚠️ ACS en Eco más de 48 horas
+      message: "\U0001F552 {{ now().strftime('%H:%M:%S') }}\nTemperatura ACS: {{ states('sensor.dhw_water_temperature')
+        }}°C\nEl ACS continúa funcionando en modo Eco desde hace más de 48 horas.\nRevisar
+        condiciones del EMS."
+    action: persistent_notification.create
+  - data:
+      title: 'Atención. El Calentador de agua permanece en modo Eco desde hace más
+        de cuarenta y ocho horas.
+
+        '
+      zona: surface cocina
+    action: script.notificar_con_mensaje_de_voz
+  - data:
+      mensaje: Calentador de agua en modo Eco desde hace más de24 horas
+    action: script.notificar_anadir_notificacion_david
+  mode: single
