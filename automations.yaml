@@ -4284,8 +4284,11 @@
   mode: single
 - id: '1796636684950'
   alias: EMS Calibración Sol/Sombra Este - Registro de horizonte solar (fachada SE)
-  description: Registra azimut/elevación cuando el sensor este detecta sol directo
+  description: 'Registra azimut/elevación cuando el sensor este detecta sol directo
     (>=2890) y cuando lo pierde (<2500). Sirve para construir la máscara de horizonte.
+
+    Para ver estadísticas de varios días ver en actividad filtrando por esta entidad
+    EMS Calibración '
   triggers:
   - trigger: numeric_state
     entity_id: sensor.presencia_ext_este_illuminance
