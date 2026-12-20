@@ -4295,8 +4295,9 @@
     id: aparece
     alias: Sol directo detectado
   - trigger: numeric_state
-    entity_id: sensor.presencia_ext_este_illuminance
-    below: 2500
+    entity_id:
+    - sensor.presencia_ext_este_illuminance
+    below: 2800
     for:
       minutes: 1
     id: desaparece
@@ -4324,17 +4325,17 @@
   - alias: Registro (Logbook)
     action: logbook.log
     data:
-      name: Horizonte solar
       message: '{{ evento }} az {{ az }}° el {{ el }}° ({{ lux }} lx, nubes {{ nubes
         }}%)'
       entity_id: sensor.presencia_ext_este_illuminance
+      name: sensor.presencia_ext_este_illuminance
   - alias: Notificación persistente
     action: persistent_notification.create
     data:
       notification_id: horizonte_{{ now().strftime('%Y%m%d_%H%M') }}
       title: Sol {{ evento | lower }} – fachada SE
-      message: Azimut {{ az }}°, elevación {{ el }}°, {{ lux }} lx, nubes {{ nubes
-        }}%
+      message: "\U0001F552 {{ now().strftime('%H:%M') }} Azimut {{ az }}°, elevación
+        {{ el }}°, {{ lux }} lx, nubes {{ nubes }}%"
   - action: script.turn_on
     metadata: {}
     target:
@@ -4342,14 +4343,9 @@
     data:
       variables:
         zona: surface cocina
-        title: Sol directo en fachada sureste.  Azimut {{ az | round(0) }}, elevación
-          {{ el | round(0) }}, Iluminancia este {{ lux | round(0) }}
+        title: Sol  {{ evento | lower }} en fachada sureste.  Azimut {{ az | round(0)
+          }}, elevación {{ el | round(0) }}, Iluminancia este {{ lux | round(0) }}
     continue_on_error: true
-  - alias: Aviso de voz (solo cuando aparece)
-    if:
-    - condition: trigger
-      id: aparece
-    then: []
   mode: queued
 - id: '1796661189867'
   alias: EMS EV - Registro de ciclos carga (km reales vs autonomía)
