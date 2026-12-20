@@ -2257,7 +2257,7 @@
   use_blueprint:
     path: sbyx/notify-or-do-something-when-an-appliance-like-a-dishwasher-or-washing-machine-finishes.yaml
     input:
-      power_sensor: sensor.lavadora_consumo_actual
+      power_sensor: sensor.lavadora_potencia
       actions:
       - action: persistent_notification.create
         metadata: {}
