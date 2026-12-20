@@ -4550,17 +4550,22 @@
   max: 5
   max_exceeded: silent
 - id: '1797675076674'
-  alias: Inversor · Ventilador por temperatura DC
-  description: Copia al enchufe del ventilador el estado del umbral binary_sensor.inversor_ventilador_temperatura_dc
-    (on > 55 °C, off < 50 °C). Si no hay dato, ventila por seguridad.
+  alias: Inversor · Refrescar por temperatura
+  description: 'Ventilador del inversor (enchufe Shelly) según dos umbrales: DC on
+    > 55 °C / off < 50 °C y AC on > 50 °C / off < 45 °C. Enciende si cualquiera lo
+    pide o no hay dato; apaga cuando los dos están en off.'
   triggers:
   - trigger: state
-    entity_id: binary_sensor.inversor_ventilador_temperatura_dc
+    entity_id:
+    - binary_sensor.inversor_temperatura_dc_refrescar
+    - binary_sensor.inversor_temperatura_ac_refrescar
     to:
     - 'on'
     - 'off'
   - trigger: state
-    entity_id: binary_sensor.inversor_ventilador_temperatura_dc
+    entity_id:
+    - binary_sensor.inversor_temperatura_dc_refrescar
+    - binary_sensor.inversor_temperatura_ac_refrescar
     to:
     - unavailable
     - unknown
@@ -4569,14 +4574,22 @@
     event: start
   actions:
   - choose:
-    - alias: Temperatura alta o sin dato → encender
+    - alias: DC o AC alta, o sin dato → encender
       conditions:
-      - condition: state
-        entity_id: binary_sensor.inversor_ventilador_temperatura_dc
-        state:
-        - 'on'
-        - unavailable
-        - unknown
+      - condition: or
+        conditions:
+        - condition: state
+          entity_id: binary_sensor.inversor_ventilador_temperatura_dc
+          state:
+          - 'on'
+          - unavailable
+          - unknown
+        - condition: state
+          entity_id: binary_sensor.inversor_ventilador_temperatura_ac
+          state:
+          - 'on'
+          - unavailable
+          - unknown
       - condition: state
         entity_id: switch.ventilador_inversor
         state: 'off'
@@ -4584,10 +4597,13 @@
       - action: switch.turn_on
         target:
           entity_id: switch.ventilador_inversor
-    - alias: Temperatura normal → apagar
+    - alias: DC y AC normales → apagar
       conditions:
       - condition: state
         entity_id: binary_sensor.inversor_ventilador_temperatura_dc
+        state: 'off'
+      - condition: state
+        entity_id: binary_sensor.inversor_ventilador_temperatura_ac
         state: 'off'
       - condition: state
         entity_id: switch.ventilador_inversor
