@@ -4327,8 +4327,8 @@
     data:
       message: '{{ evento }} az {{ az }}° el {{ el }}° ({{ lux }} lx, nubes {{ nubes
         }}%)'
-      entity_id: sensor.presencia_ext_este_illuminance
-      name: sensor.presencia_ext_este_illuminance
+      entity_id: automation.ems_calibracion_sol_sombra_este_registro_de_horizonte_solar_fachada_se
+      name: Horizonte solar
   - alias: Notificación persistente
     action: persistent_notification.create
     data:
