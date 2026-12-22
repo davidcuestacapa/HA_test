@@ -104,3 +104,5 @@ devices:
     icon: device_icons/330e7f6eb614ed2449e37d05d346d89d.png
   '0xa4c1381c1f0d4972':
     friendly_name: Presencia ext. parking
+  '0x0017880110230d3e':
+    friendly_name: '0x0017880110230d3e'
