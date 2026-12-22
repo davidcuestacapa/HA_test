@@ -2027,18 +2027,22 @@
   alias: Laces ext. lateral - Encender/apagar por presencia y poca luz
   description: ''
   triggers:
-  - type: occupied
-    device_id: daaf345c17c5c5650f45f25f86e4f987
-    entity_id: 247bb09e8f96644bd7daa4f3fbc853d7
-    domain: binary_sensor
-    trigger: device
   - entity_id:
     - binary_sensor.presencia_ext_este_presence
+    - binary_sensor.0x0017880110230d3e_occupancy
     to:
     - 'off'
     for:
       minutes: 1
     trigger: state
+  - trigger: occupancy.detected
+    target:
+      entity_id:
+      - binary_sensor.0x0017880110230d3e_occupancy
+      - binary_sensor.presencia_ext_este_presence
+    options:
+      for: 00:00:00
+      behavior: each
   conditions: []
   actions:
   - choose:
@@ -2057,6 +2061,7 @@
         target:
           entity_id:
           - light.luces_ext_lateral
+          - light.luces_ext_delante
         action: light.turn_on
     - conditions:
       - condition: state
@@ -2067,6 +2072,7 @@
       - target:
           entity_id:
           - light.luces_ext_lateral
+          - light.luces_ext_delante
         action: light.turn_off
         data: {}
   mode: single
