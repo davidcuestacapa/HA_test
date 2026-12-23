@@ -2051,9 +2051,18 @@
         entity_id: binary_sensor.presencia_ext_este_presence
         state:
         - 'on'
+        enabled: false
       - condition: numeric_state
         entity_id: sensor.presencia_ext_este_illuminance
         below: 400
+      - condition: occupancy.is_detected
+        target:
+          entity_id:
+          - binary_sensor.mov_exterior_norte_occupancy
+          - binary_sensor.presencia_ext_este_presence
+        options:
+          for: 00:00:00
+          behavior: any
       sequence:
       - data:
           color_temp_kelvin: 2000
@@ -2068,6 +2077,14 @@
         entity_id: binary_sensor.presencia_ext_este_presence
         state:
         - 'off'
+      - condition: occupancy.is_not_detected
+        target:
+          entity_id:
+          - binary_sensor.presencia_ext_este_presence
+          - binary_sensor.mov_exterior_norte_occupancy
+        options:
+          for: 00:00:00
+          behavior: any
       sequence:
       - target:
           entity_id:
