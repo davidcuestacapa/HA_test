@@ -2047,14 +2047,6 @@
   actions:
   - choose:
     - conditions:
-      - condition: state
-        entity_id: binary_sensor.presencia_ext_este_presence
-        state:
-        - 'on'
-        enabled: false
-      - condition: numeric_state
-        entity_id: sensor.presencia_ext_este_illuminance
-        below: 400
       - condition: occupancy.is_detected
         target:
           entity_id:
@@ -2062,6 +2054,19 @@
           - binary_sensor.presencia_ext_este_presence
         options:
           for: 00:00:00
+          behavior: any
+      - condition: illuminance.is_value
+        target:
+          entity_id:
+          - sensor.presencia_ext_este_illuminance
+          - sensor.mov_exterior_norte_illuminance
+        options:
+          for: 00:00:00
+          threshold:
+            type: below
+            value:
+              active_choice: number
+              number: 400
           behavior: any
       sequence:
       - data:
