@@ -2029,7 +2029,7 @@
   triggers:
   - entity_id:
     - binary_sensor.presencia_ext_este_presence
-    - binary_sensor.0x0017880110230d3e_occupancy
+    - binary_sensor.mov_exterior_norte_occupancy
     to:
     - 'off'
     for:
@@ -2038,8 +2038,8 @@
   - trigger: occupancy.detected
     target:
       entity_id:
-      - binary_sensor.0x0017880110230d3e_occupancy
       - binary_sensor.presencia_ext_este_presence
+      - binary_sensor.mov_exterior_norte_occupancy
     options:
       for: 00:00:00
       behavior: each
