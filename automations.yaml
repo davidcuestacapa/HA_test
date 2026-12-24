@@ -4723,6 +4723,7 @@
         - data:
             color_temp_kelvin: 2000
             brightness_pct: 30
+            transition: 3
           target:
             entity_id:
             - light.provi_dimmer
@@ -4730,7 +4731,8 @@
         else:
         - data:
             color_temp_kelvin: 2000
-            brightness_pct: 30
+            brightness_pct: 100
+            transition: 2
           target:
             entity_id:
             - light.provi_dimmer
