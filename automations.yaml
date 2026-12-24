@@ -4717,7 +4717,7 @@
       sequence:
       - data:
           color_temp_kelvin: 2000
-          brightness_pct: 20
+          brightness_pct: 30
         target:
           entity_id:
           - light.provi_dimmer
