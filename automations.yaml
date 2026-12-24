@@ -4674,3 +4674,66 @@
       mensaje: Calentador de agua en modo Eco desde hace más de24 horas
     action: script.notificar_anadir_notificacion_david
   mode: single
+- id: '1798099967105'
+  alias: Luz baño - Encender/apagar por presencia y poca luz
+  description: ''
+  triggers:
+  - entity_id:
+    - binary_sensor.presencia_bano_presence
+    to:
+    - 'off'
+    for:
+      minutes: 1
+    trigger: state
+  - trigger: occupancy.detected
+    target:
+      entity_id:
+      - binary_sensor.presencia_bano_presence
+    options:
+      for: 00:00:00
+      behavior: each
+  conditions: []
+  actions:
+  - choose:
+    - conditions:
+      - condition: occupancy.is_detected
+        target:
+          entity_id:
+          - binary_sensor.presencia_bano_presence
+        options:
+          for: 00:00:00
+          behavior: any
+      - condition: illuminance.is_value
+        target:
+          entity_id: sensor.presencia_bano_illuminance
+        options:
+          for: 00:00:00
+          threshold:
+            type: below
+            value:
+              active_choice: number
+              number: 400
+          behavior: any
+      sequence:
+      - data:
+          color_temp_kelvin: 2000
+          brightness_pct: 20
+        target:
+          entity_id:
+          - light.provi_dimmer
+        action: light.turn_on
+    - conditions:
+      - condition: occupancy.is_not_detected
+        target:
+          entity_id:
+          - binary_sensor.presencia_bano_presence
+        options:
+          for: 00:00:00
+          behavior: any
+      sequence:
+      - target:
+          entity_id:
+          - light.provi_dimmer
+        action: light.turn_off
+        data: {}
+  mode: single
