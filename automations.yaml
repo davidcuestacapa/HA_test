@@ -4754,3 +4754,346 @@
         action: light.turn_off
         data: {}
   mode: single
+- id: '1798123321182'
+  alias: Aviso - Consumo en inversor muy alto (>6050W) v9
+  description: 'Protección de potencia del inversor en dos fases.
+
+
+    FASE 1 · EMERGENCIA (solo si el disparo supera 7000 W)
+
+    Corta de golpe, sin esperas ni recomprobaciones, todas las cargas
+
+    marcadas con "emergencia: true" en la lista "cargas".
+
+
+    FASE 2 · ESCALONADO
+
+    Recorre por orden las cargas que no se hayan cortado en la fase 1.
+
+    Antes de cada corte comprueba si la potencia sigue por encima de
+
+    5700 W; tras cada corte espera como máximo 2 s a que el inversor
+
+    refleje la bajada.
+
+
+    Para cambiar qué se corta en emergencia, el orden o los umbrales,
+
+    basta con editar la variable "cargas".'
+  triggers:
+  - trigger: numeric_state
+    entity_id: sensor.inversor_power
+    above: 6050
+    id: cruce
+  - trigger: numeric_state
+    entity_id: sensor.inversor_power
+    above: 6050
+    for:
+      seconds: 20
+    id: persistente
+  conditions: []
+  actions:
+  - variables:
+      umbral_disparo_w: 6050
+      umbral_seguro_w: 5700
+      umbral_emergencia_w: 7000
+      cargas:
+      - clave: apoyo
+        nombre: "\U0001F525 Apoyo eléctrico ACS → OFF"
+        tipo: switch
+        sensor: sensor.m_aerotermia_apoyo_electrico_potencia
+        entidad: switch.m_aerotermia_apoyo_electrico
+        umbral: 300
+        espera: 2
+        flag_ems: true
+        emergencia: true
+      - clave: lavadora
+        nombre: "\U0001F455 Lavadora → OFF"
+        tipo: switch
+        sensor: sensor.lavadora_consumo_actual
+        entidad: switch.lavadora
+        umbral: 400
+        espera: 2
+        emergencia: true
+      - clave: dhw
+        nombre: ♨️ DHW → Eco
+        tipo: dhw
+        sensor: sensor.baxi_total_potencia
+        entidad: water_heater.instalaciones_dhw
+        umbral: 1200
+        espera: 2
+        flag_ems: true
+        emergencia: false
+      - clave: lavavajillas
+        nombre: "\U0001F37D️ Lavavajillas → OFF"
+        tipo: switch
+        sensor: sensor.lavavajillas_consumo_actual
+        entidad: switch.lavavajillas
+        umbral: 700
+        espera: 2
+        emergencia: true
+      - clave: coche
+        nombre: "\U0001F697 Carga del vehículo → STOP"
+        tipo: coche
+        sensor: sensor.m_ext_coche_coche_consumo
+        umbral: 2000
+        espera: 15
+        emergencia: true
+  - variables:
+      potencia_inicial: '{{ trigger.to_state.state | float(0) }}'
+      emergencia: '{{ potencia_inicial > umbral_emergencia_w }}'
+      evento: '{{ now().strftime(''%Y%m%d_%H%M%S'') }}'
+      nombre_sensor: "{{\n  state_attr('sensor.inversor_power', 'friendly_name')\n
+        \ | default('Potencia inversor', true)\n}}"
+      unidad_sensor: "{{\n  state_attr('sensor.inversor_power', 'unit_of_measurement')\n
+        \ | default('W', true)\n}}"
+      coche_charge_api_inicial: "{{\n  iif(\n    is_state('binary_sensor.ioniq_ev_battery_charge',
+        'on'),\n    'Cargando',\n    'No cargando'\n  )\n}}"
+      acciones: []
+      cortados: []
+      liberado_emergencia: 0
+  - repeat:
+      for_each: '{{ cargas | selectattr(''emergencia'') | list if emergencia else
+        [] }}'
+      sequence:
+      - variables:
+          consumo_antes: '{{ states(repeat.item.sensor) | float(0) }}'
+          carga_activa: "{{\n  is_state(repeat.item.entidad, 'on')\n  if repeat.item.tipo
+            == 'switch'\n  else (\n    state_attr(repeat.item.entidad, 'operation_mode')
+            != 'Eco'\n    if repeat.item.tipo == 'dhw'\n    else true\n  )\n}}"
+      - if:
+        - condition: template
+          value_template: '{{ consumo_antes > repeat.item.umbral and carga_activa
+            }}'
+        then:
+        - choose:
+          - conditions:
+            - condition: template
+              value_template: '{{ repeat.item.tipo == ''switch'' }}'
+            sequence:
+            - action: switch.turn_off
+              target:
+                entity_id: '{{ repeat.item.entidad }}'
+              continue_on_error: true
+          - conditions:
+            - condition: template
+              value_template: '{{ repeat.item.tipo == ''dhw'' }}'
+            sequence:
+            - action: water_heater.set_operation_mode
+              target:
+                entity_id: '{{ repeat.item.entidad }}'
+              data:
+                operation_mode: Eco
+              continue_on_error: true
+          - conditions:
+            - condition: template
+              value_template: '{{ repeat.item.tipo == ''coche'' }}'
+            sequence:
+            - action: kia_uvo.stop_charge
+              continue_on_error: true
+        - if:
+          - condition: template
+            value_template: '{{ repeat.item.flag_ems | default(false) }}'
+          then:
+          - action: input_boolean.turn_on
+            target:
+              entity_id: input_boolean.ems_acs_forzado_off_y_o_eco_emergencia
+            continue_on_error: true
+        - if:
+          - condition: template
+            value_template: '{{ acciones | count == 0 }}'
+          then:
+          - action: siren.turn_on
+            target:
+              entity_id: siren.yelmo
+            data:
+              volume_level: 0.25
+              duration: 7
+              tone: Alarm 5
+            continue_on_error: true
+        - variables:
+            acciones: "{{\n  acciones\n  + [repeat.item.nombre ~ ' (' ~ (consumo_antes
+              | round(0) | int) ~ ' W) · emergencia']\n}}"
+            cortados: '{{ cortados + [repeat.item.clave] }}'
+            liberado_emergencia: '{{ liberado_emergencia + consumo_antes }}'
+        - action: persistent_notification.create
+          data:
+            notification_id: consumo_alto_{{ evento }}_paso_{{ acciones | count }}
+            title: "\U0001F6A8 Protección V8 · Paso {{ acciones | count }} · EMERGENCIA"
+            message: "\U0001F552 {{ now().strftime('%H:%M:%S') }}\n\n⚡ Potencia de
+              disparo: {{ potencia_inicial | round(0) | int }} W\n(por encima de {{
+              umbral_emergencia_w }} W → corte directo)\n\n\U0001F6E1️ Acción ejecutada:\n{{
+              repeat.item.nombre }}\n\n\U0001F4C9 Consumo de la carga: {{ consumo_antes
+              | round(0) | int }} W"
+  - if:
+    - condition: template
+      value_template: '{{ cortados | count > 0 }}'
+    then:
+    - wait_template: "{% set p = states('sensor.inversor_power') | float(0) %} {{\n
+        \ p <= umbral_seguro_w\n  or p < potencia_inicial - liberado_emergencia *
+        0.5\n}}"
+      timeout:
+        seconds: 3
+      continue_on_timeout: true
+  - repeat:
+      for_each: '{{ cargas | rejectattr(''clave'', ''in'', cortados) | list }}'
+      sequence:
+      - variables:
+          potencia_antes: '{{ states(''sensor.inversor_power'') | float(0) }}'
+          consumo_antes: '{{ states(repeat.item.sensor) | float(0) }}'
+          carga_activa: "{{\n  is_state(repeat.item.entidad, 'on')\n  if repeat.item.tipo
+            == 'switch'\n  else (\n    state_attr(repeat.item.entidad, 'operation_mode')
+            != 'Eco'\n    if repeat.item.tipo == 'dhw'\n    else true\n  )\n}}"
+      - if:
+        - condition: template
+          value_template: "{{\n  potencia_antes > umbral_seguro_w\n  and consumo_antes
+            > repeat.item.umbral\n  and carga_activa\n}}"
+        then:
+        - choose:
+          - conditions:
+            - condition: template
+              value_template: '{{ repeat.item.tipo == ''switch'' }}'
+            sequence:
+            - action: switch.turn_off
+              target:
+                entity_id: '{{ repeat.item.entidad }}'
+              continue_on_error: true
+          - conditions:
+            - condition: template
+              value_template: '{{ repeat.item.tipo == ''dhw'' }}'
+            sequence:
+            - action: water_heater.set_operation_mode
+              target:
+                entity_id: '{{ repeat.item.entidad }}'
+              data:
+                operation_mode: Eco
+              continue_on_error: true
+          - conditions:
+            - condition: template
+              value_template: '{{ repeat.item.tipo == ''coche'' }}'
+            sequence:
+            - action: kia_uvo.stop_charge
+              continue_on_error: true
+        - if:
+          - condition: template
+            value_template: '{{ repeat.item.flag_ems | default(false) }}'
+          then:
+          - action: input_boolean.turn_on
+            target:
+              entity_id: input_boolean.ems_acs_forzado_off_y_o_eco_emergencia
+            continue_on_error: true
+        - if:
+          - condition: template
+            value_template: '{{ acciones | count == 0 }}'
+          then:
+          - action: siren.turn_on
+            target:
+              entity_id: siren.yelmo
+            data:
+              volume_level: 0.25
+              duration: 7
+              tone: Alarm 5
+            continue_on_error: true
+        - wait_template: "{% set p = states('sensor.inversor_power') | float(0) %}
+            {{\n  p <= umbral_seguro_w\n  or p < potencia_antes - consumo_antes *
+            0.5\n}}"
+          timeout:
+            seconds: '{{ repeat.item.espera }}'
+          continue_on_timeout: true
+        - variables:
+            acciones: "{{\n  acciones\n  + [repeat.item.nombre ~ ' (' ~ (consumo_antes
+              | round(0) | int) ~ ' W)']\n}}"
+            cortados: '{{ cortados + [repeat.item.clave] }}'
+        - action: persistent_notification.create
+          data:
+            notification_id: consumo_alto_{{ evento }}_paso_{{ acciones | count }}
+            title: ⚠️ Protección V8 · Paso {{ acciones | count }} · escalonado
+            message: "\U0001F552 {{ now().strftime('%H:%M:%S') }}\n\n⚡ Potencia inicial:
+              {{ potencia_inicial | round(0) | int }} W\n⚡ Antes de actuar: {{ potencia_antes
+              | round(0) | int }} W\n⚡ Después: {{ states('sensor.inversor_power')
+              | float(0) | round(0) | int }} W\n\n\U0001F6E1️ Acción ejecutada:\n{{
+              repeat.item.nombre }}\n\n\U0001F4C9 Consumo de la carga: {{ consumo_antes
+              | round(0) | int }} W"
+  - if:
+    - condition: template
+      value_template: '{{ acciones | count == 0 }}'
+    then:
+    - action: siren.turn_on
+      target:
+        entity_id: siren.yelmo
+      data:
+        volume_level: 0.25
+        duration: 7
+        tone: Alarm 5
+      continue_on_error: true
+  - if:
+    - condition: template
+      value_template: '{{ ''coche'' in cortados }}'
+    then:
+    - action: button.press
+      target:
+        entity_id: button.ioniq_force_refresh
+      continue_on_error: true
+  - variables:
+      potencia_final: '{{ states(''sensor.inversor_power'') | float(0) }}'
+      reduccion_observada: '{{ [potencia_inicial - potencia_final, 0] | max }}'
+      nivel_final: '{% if potencia_final <= umbral_seguro_w %}seguro {%- elif potencia_final
+        <= umbral_disparo_w %}cerca {%- else %}alto{% endif %}'
+      estado_final: "{{\n  {\n    'seguro': '✅ Potencia situada en margen seguro.',\n
+        \   'cerca': '\U0001F7E1 Potencia reducida, pero todavía próxima al límite.',\n
+        \   'alto': '\U0001F534 El consumo continúa por encima del umbral de emergencia.'\n
+        \ }[nivel_final]\n}}"
+      estado_final_voz: "{{\n  {\n    'seguro': 'Potencia situada en margen seguro.',\n
+        \   'cerca': 'Potencia reducida, pero todavía próxima al límite.',\n    'alto':
+        'El consumo continúa por encima del umbral de emergencia.'\n  }[nivel_final]\n}}"
+      acciones_texto: "{{\n  acciones | join('\\n')\n  if acciones | count > 0\n  else
+        'Sin cargas controlables disponibles.'\n}}"
+      coche_charge_api_final: "{{\n  iif(\n    is_state('binary_sensor.ioniq_ev_battery_charge',
+        'on'),\n    'Cargando',\n    'No cargando'\n  )\n}}"
+  - action: persistent_notification.create
+    data:
+      notification_id: consumo_alto_{{ evento }}_resumen
+      title: ⚠️ Consumo muy alto detectado V8 · Resumen
+      message: "\U0001F552 {{ now().strftime('%H:%M:%S') }} · Modo {{ 'EMERGENCIA
+        + escalonado' if emergencia else 'escalonado' }}{{ ' · re-disparo' if trigger.id
+        == 'persistente' else '' }}\n\n⚡ {{ nombre_sensor }}\nInicial: {{ potencia_inicial
+        | round(0) | int }} {{ unidad_sensor }}\nFinal: {{ potencia_final | round(0)
+        | int }} {{ unidad_sensor }}\n\U0001F4C9 Reducción observada: {{ reduccion_observada
+        | round(0) | int }} W\n\n{{ estado_final }}\n\n------------------------------------------------\n\U0001F6E1️
+        Acciones ejecutadas:\n{{ acciones_texto }}\n------------------------------------------------\n\n\U0001F697
+        Coche: {{ states('sensor.m_ext_coche_coche_consumo') | float(0) | round(0)
+        | int }} W\nAPI inicial: {{ coche_charge_api_inicial }} · API final: {{ coche_charge_api_final
+        }}\n\U0001F525 Apoyo eléctrico ACS: {{ states('sensor.m_aerotermia_apoyo_electrico_potencia')
+        | float(0) | round(0) | int }} W\n\U0001F455 Lavadora: {{ states('sensor.lavadora_consumo_actual')
+        | float(0) | round(0) | int }} W\n\U0001F37D️ Lavavajillas: {{ states('sensor.lavavajillas_consumo_actual')
+        | float(0) | round(0) | int }} W\n\n------------------------------------------------\n\n\U0001F373
+        Vitro: {{ states('sensor.m_var_em2_power') | float(0) | round(0) | int }}
+        W\n\U0001F355 Horno: {{ states('sensor.m_var_em0_power') | float(0) | round(0)
+        | int }} W\n♨️❄️ Aerotermia: {{ states('sensor.baxi_total_potencia') | float(0)
+        | round(0) | int }} W\n\U0001F374 Auxiliar cocina: {{ states('sensor.m_aux_phase_a_active_power')
+        | float(0) | round(0) | int }} W\n\U0001F6CB️ Auxiliar habitaciones: {{ states('sensor.m_aux_phase_b_active_power')
+        | float(0) | round(0) | int }} W\n\U0001F4BB Auxiliar IT: {{ states('sensor.m_aux_phase_c_active_power')
+        | float(0) | round(0) | int }} W\n\U0001F4A1 Luces: {{ states('sensor.m_var_em1_power')
+        | float(0) | round(0) | int }} W"
+  - action: script.turn_on
+    target:
+      entity_id: script.notificar_con_mensaje_de_voz
+    data:
+      variables:
+        zona: surface cocina
+        title: Advertencia. Consumo muy alto detectado. La potencia inicial era de
+          {{ potencia_inicial | round(0) | int }} vatios. La potencia actual es de
+          {{ potencia_final | round(0) | int }} vatios. {% if acciones | count > 0
+          %} Se han aplicado {{ acciones | count }} medidas de protección. {% else
+          %} No había cargas controlables que desconectar. {% endif %} {{ estado_final_voz
+          }}
+    continue_on_error: true
+  - action: script.turn_on
+    target:
+      entity_id: script.encender_luces_casa_parpadeantes_alertas
+    data:
+      variables:
+        color_name: YELLOW
+    continue_on_error: true
+  mode: single
+  max_exceeded: silent
