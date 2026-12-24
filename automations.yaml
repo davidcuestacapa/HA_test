@@ -4606,13 +4606,13 @@
       - condition: or
         conditions:
         - condition: state
-          entity_id: binary_sensor.inversor_ventilador_temperatura_dc
+          entity_id: binary_sensor.inversor_temperatura_dc_refrescar
           state:
           - 'on'
           - unavailable
           - unknown
         - condition: state
-          entity_id: binary_sensor.inversor_ventilador_temperatura_ac
+          entity_id: binary_sensor.inversor_temperatura_ac_refrescar
           state:
           - 'on'
           - unavailable
@@ -4627,11 +4627,13 @@
     - alias: DC y AC normales → apagar
       conditions:
       - condition: state
-        entity_id: binary_sensor.inversor_ventilador_temperatura_dc
-        state: 'off'
+        entity_id: binary_sensor.inversor_temperatura_dc_refrescar
+        state:
+        - 'off'
       - condition: state
-        entity_id: binary_sensor.inversor_ventilador_temperatura_ac
-        state: 'off'
+        entity_id: binary_sensor.inversor_temperatura_ac_refrescar
+        state:
+        - 'off'
       - condition: state
         entity_id: switch.ventilador_inversor
         state: 'on'
