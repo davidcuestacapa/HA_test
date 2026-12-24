@@ -2024,7 +2024,7 @@
         data: {}
   mode: single
 - id: '1767730025116'
-  alias: Laces ext. lateral - Encender/apagar por presencia y poca luz
+  alias: Luces ext. lateral - Encender/apagar por presencia y poca luz
   description: ''
   triggers:
   - entity_id:
