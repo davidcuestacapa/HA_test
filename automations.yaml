@@ -4715,13 +4715,26 @@
               number: 400
           behavior: any
       sequence:
-      - data:
-          color_temp_kelvin: 2000
-          brightness_pct: 30
-        target:
-          entity_id:
-          - light.provi_dimmer
-        action: light.turn_on
+      - if:
+        - condition: time
+          after: '23:00:00'
+          before: 07:00:00
+        then:
+        - data:
+            color_temp_kelvin: 2000
+            brightness_pct: 30
+          target:
+            entity_id:
+            - light.provi_dimmer
+          action: light.turn_on
+        else:
+        - data:
+            color_temp_kelvin: 2000
+            brightness_pct: 30
+          target:
+            entity_id:
+            - light.provi_dimmer
+          action: light.turn_on
     - conditions:
       - condition: occupancy.is_not_detected
         target:
