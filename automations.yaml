@@ -4801,8 +4801,8 @@
       - clave: apoyo
         nombre: "\U0001F525 Apoyo eléctrico ACS → OFF"
         tipo: switch
-        sensor: sensor.m_aerotermia_apoyo_electrico_potencia
-        entidad: switch.m_aerotermia_apoyo_electrico
+        sensor: sensor.m2_aerotermia_apoyo_electrico_potencia
+        entidad: switch.m2_aerotermia_apoyo_electrico
         umbral: 300
         espera: 2
         flag_ems: true
@@ -4810,7 +4810,7 @@
       - clave: lavadora
         nombre: "\U0001F455 Lavadora → OFF"
         tipo: switch
-        sensor: sensor.lavadora_consumo_actual
+        sensor: sensor.lavadora_potencia
         entidad: switch.lavadora
         umbral: 400
         espera: 2
@@ -4827,7 +4827,7 @@
       - clave: lavavajillas
         nombre: "\U0001F37D️ Lavavajillas → OFF"
         tipo: switch
-        sensor: sensor.lavavajillas_consumo_actual
+        sensor: sensor.lavavajillas_potencia
         entidad: switch.lavavajillas
         umbral: 700
         espera: 2
