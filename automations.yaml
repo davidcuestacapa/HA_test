@@ -5097,3 +5097,362 @@
     continue_on_error: true
   mode: single
   max_exceeded: silent
+- id: '1798129923653'
+  alias: Aviso - Consumo en inversor muy alto (>6050W) v10
+  description: 'Protección de sobrecarga del inversor (Deye 6 kW en isla, lectura
+    cada 5 s).
+
+    El coche se para con switch.ioniq_ev_charging (nube); si está cargando se
+
+    decide por el medidor, no por el estado del switch.
+
+
+    FASE 1 · EMERGENCIA (> 6600 W)
+
+    Corta a la vez los enchufes con "emergencia: true" y manda parar el coche.
+
+
+    FASE 2 · ESCALONADO (> 5700 W)
+
+    Recorre "cargas" por orden. Tras cada corte resta el consumo de esa carga:
+
+    si aún no basta, corta la siguiente ya; si basta, espera "espera" segundos
+
+    a que el inversor lo confirme y, si no lo confirma, sigue cortando.
+
+
+    Repasos a los 15 y 45 s, en cola. Sirena y avisos, siempre al final.'
+  triggers:
+  - trigger: numeric_state
+    entity_id: sensor.inversor_power
+    above: 6050
+    id: cruce
+  - trigger: numeric_state
+    entity_id: sensor.inversor_power
+    above: 6600
+    id: emergencia
+  - trigger: numeric_state
+    entity_id: sensor.inversor_power
+    above: 6050
+    for:
+      seconds: 15
+    id: repaso_15
+  - trigger: numeric_state
+    entity_id: sensor.inversor_power
+    above: 6050
+    for:
+      seconds: 45
+    id: repaso_45
+  conditions: []
+  actions:
+  - alias: ¿Sigue alto? (lo que esperaba en cola no actúa si ya se resolvió)
+    condition: numeric_state
+    entity_id: sensor.inversor_power
+    above: 6050
+  - alias: Umbrales y cargas por orden de corte
+    variables:
+      umbral_disparo_w: 6050
+      umbral_seguro_w: 5700
+      umbral_emergencia_w: 6600
+      cargas:
+      - clave: apoyo
+        nombre: "\U0001F525 Apoyo eléctrico ACS → OFF"
+        tipo: switch
+        sensor: sensor.m2_aerotermia_apoyo_electrico_potencia
+        entidad: switch.m2_aerotermia_apoyo_electrico
+        umbral: 300
+        espera: 7
+        flag_ems: true
+        emergencia: true
+      - clave: dhw
+        nombre: ♨️ DHW → Eco
+        tipo: dhw
+        sensor: sensor.baxi_bomba_potencia
+        entidad: water_heater.instalaciones_dhw
+        umbral: 1200
+        espera: 7
+        flag_ems: true
+        emergencia: false
+      - clave: lavadora
+        nombre: "\U0001F455 Lavadora → OFF"
+        tipo: switch
+        sensor: sensor.lavadora_potencia
+        entidad: switch.lavadora
+        umbral: 400
+        espera: 7
+        flag_ems: false
+        emergencia: true
+      - clave: lavavajillas
+        nombre: "\U0001F37D️ Lavavajillas → OFF"
+        tipo: switch
+        sensor: sensor.lavavajillas_potencia
+        entidad: switch.lavavajillas
+        umbral: 700
+        espera: 7
+        flag_ems: false
+        emergencia: true
+      - clave: coche
+        nombre: "\U0001F697 Carga del vehículo → STOP"
+        tipo: coche
+        sensor: sensor.m_ext_coche_coche_consumo
+        entidad: switch.ioniq_ev_charging
+        umbral: 2000
+        espera: 20
+        flag_ems: false
+        emergencia: true
+  - alias: Situación inicial
+    variables:
+      origen: '{{ trigger.id | default(''manual'') }}'
+      potencia_inicial: '{{ states(''sensor.inversor_power'') | float(0) }}'
+      potencia_estimada: '{{ potencia_inicial }}'
+      emergencia: '{{ potencia_inicial > umbral_emergencia_w }}'
+      evento: ev{{ now().strftime('%Y%m%d_%H%M%S_%f') }}
+      acciones: []
+      cortados: []
+  - alias: Cargas de corte directo (sólo en emergencia)
+    variables:
+      directas: "{% set ns = namespace(l=[]) %}\n{% if emergencia %}\n  {% for c in
+        cargas if c.emergencia and c.tipo in ['switch', 'coche'] %}\n    {% set w
+        = states(c.sensor) | float(0) %}\n    {% if w > c.umbral and (c.tipo == 'coche'
+        or is_state(c.entidad, 'on')) %}\n      {% set ns.l = ns.l + [{'clave': c.clave,
+        'nombre': c.nombre, 'tipo': c.tipo,\n         'entidad': c.entidad, 'flag_ems':
+        c.flag_ems, 'w': w | round(0) | int}] %}\n    {% endif %}\n  {% endfor %}\n{%
+        endif %}\n{{ ns.l }}"
+  - alias: FASE 1 · Emergencia
+    if:
+    - condition: template
+      value_template: '{{ directas | count > 0 }}'
+    then:
+    - alias: Cortar a la vez los enchufes
+      if:
+      - condition: template
+        value_template: '{{ directas | selectattr(''tipo'', ''eq'', ''switch'') |
+          list | count > 0 }}'
+      then:
+      - action: switch.turn_off
+        target:
+          entity_id: '{{ directas | selectattr(''tipo'', ''eq'', ''switch'') | map(attribute=''entidad'')
+            | list }}'
+        continue_on_error: true
+    - alias: Parar el coche (después de los cortes locales)
+      if:
+      - condition: template
+        value_template: '{{ ''coche'' in (directas | map(attribute=''clave'') | list)
+          }}'
+      then:
+      - action: switch.turn_off
+        target:
+          entity_id: switch.ioniq_ev_charging
+        continue_on_error: true
+    - alias: Marcar ACS forzado off / eco
+      if:
+      - condition: template
+        value_template: '{{ directas | selectattr(''flag_ems'') | list | count > 0
+          }}'
+      then:
+      - action: input_boolean.turn_on
+        target:
+          entity_id: input_boolean.ems_acs_forzado_off_y_o_eco_emergencia
+        continue_on_error: true
+    - alias: Anotar cortes (el coche no se descuenta, tarda en parar)
+      variables:
+        acciones: "{% set ns = namespace(l=acciones) %}\n{% for d in directas %}\n
+          \ {% set ns.l = ns.l + [now().strftime('%H:%M:%S') ~ ' ' ~ d.nombre ~ '
+          (' ~ d.w ~ ' W) · emergencia'] %}\n{% endfor %}\n{{ ns.l }}"
+        cortados: '{{ cortados + (directas | map(attribute=''clave'') | list) }}'
+        potencia_estimada: "{{ potencia_inicial\n   - (directas | selectattr('tipo',
+          'eq', 'switch') | map(attribute='w') | sum) }}"
+    - alias: Si la estimación basta, confirmar con el inversor
+      if:
+      - condition: template
+        value_template: '{{ potencia_estimada <= umbral_seguro_w }}'
+      then:
+      - wait_template: '{{ states(''sensor.inversor_power'') | float(99999) <= umbral_seguro_w
+          }}'
+        timeout:
+          seconds: 7
+        continue_on_timeout: true
+      - variables:
+          potencia_estimada: '{{ states(''sensor.inversor_power'') | float(potencia_estimada)
+            }}'
+  - alias: FASE 2 · Escalonado
+    repeat:
+      for_each: '{{ cargas | rejectattr(''clave'', ''in'', cortados) | list }}'
+      sequence:
+      - variables:
+          consumo_antes: '{{ states(repeat.item.sensor) | float(0) }}'
+          carga_activa: "{% if repeat.item.tipo == 'switch' %}\n  {{ is_state(repeat.item.entidad,
+            'on') }}\n{% elif repeat.item.tipo == 'dhw' %}\n  {{ state_attr(repeat.item.entidad,
+            'operation_mode') != 'Eco' }}\n{% else %}\n  {{ true }}\n{% endif %}"
+      - if:
+        - condition: template
+          value_template: "{{ potencia_estimada > umbral_seguro_w\n   and consumo_antes
+            > repeat.item.umbral\n   and carga_activa }}"
+        then:
+        - choose:
+          - conditions:
+            - condition: template
+              value_template: '{{ repeat.item.tipo in [''switch'', ''coche''] }}'
+            sequence:
+            - action: switch.turn_off
+              target:
+                entity_id: '{{ repeat.item.entidad }}'
+              continue_on_error: true
+          - conditions:
+            - condition: template
+              value_template: '{{ repeat.item.tipo == ''dhw'' }}'
+            sequence:
+            - action: water_heater.set_operation_mode
+              target:
+                entity_id: '{{ repeat.item.entidad }}'
+              data:
+                operation_mode: Eco
+              continue_on_error: true
+        - if:
+          - condition: template
+            value_template: '{{ repeat.item.flag_ems }}'
+          then:
+          - action: input_boolean.turn_on
+            target:
+              entity_id: input_boolean.ems_acs_forzado_off_y_o_eco_emergencia
+            continue_on_error: true
+        - variables:
+            acciones: "{{ acciones + [now().strftime('%H:%M:%S') ~ ' ' ~ repeat.item.nombre\n
+              \  ~ ' (' ~ (consumo_antes | round(0) | int) ~ ' W)'] }}"
+            cortados: '{{ cortados + [repeat.item.clave] }}'
+            potencia_estimada: '{{ potencia_estimada - consumo_antes }}'
+        - alias: Si la estimación basta, confirmar con el inversor
+          if:
+          - condition: template
+            value_template: '{{ potencia_estimada <= umbral_seguro_w }}'
+          then:
+          - wait_template: "{% set p = states('sensor.inversor_power') | float(-1)
+              %}\n{{ p >= 0 and (p <= umbral_seguro_w\n   or (not emergencia and p
+              > umbral_emergencia_w)) }}"
+            timeout:
+              seconds: '{{ repeat.item.espera }}'
+            continue_on_timeout: true
+          - variables:
+              potencia_estimada: '{{ states(''sensor.inversor_power'') | float(potencia_estimada)
+                }}'
+              emergencia: '{{ emergencia or potencia_estimada > umbral_emergencia_w
+                }}'
+  - alias: Si no bastó con lo cortado, esperar una lectura nueva para el resumen
+    if:
+    - condition: template
+      value_template: '{{ cortados | count > 0 and potencia_estimada > umbral_seguro_w
+        }}'
+    then:
+    - wait_template: '{{ states(''sensor.inversor_power'') | float(99999) <= potencia_estimada
+        + 200 }}'
+      timeout:
+        seconds: 7
+      continue_on_timeout: true
+  - alias: Resultado
+    variables:
+      potencia_final: '{{ states(''sensor.inversor_power'') | float(-1) }}'
+      nivel_final: '{% if potencia_final < 0 %}sin_lectura
+
+        {% elif potencia_final <= umbral_seguro_w %}seguro
+
+        {% elif potencia_final <= umbral_disparo_w %}cerca
+
+        {% else %}alto{% endif %}'
+      estado_icono: "{{ {'seguro': '✅', 'cerca': '\U0001F7E1', 'alto': '\U0001F534',
+        'sin_lectura': '⚫'}[nivel_final] }}"
+      estado_texto: "{{ {\n  'seguro': 'Potencia situada en margen seguro.',\n  'cerca':
+        'Potencia reducida, pero todavía próxima al límite.',\n  'alto': 'El consumo
+        continúa por encima del límite.',\n  'sin_lectura': 'Sin lectura del inversor.
+        No se puede confirmar la potencia.'\n}[nivel_final] }}"
+      final_texto: '{{ (potencia_final | round(0) | int) ~ '' W'' if potencia_final
+        >= 0 else ''sin lectura'' }}'
+  - alias: Avisar sólo si hay algo nuevo (los repasos sin cortes callan, salvo el
+      de 45 s)
+    condition: template
+    value_template: '{{ acciones | count > 0 or origen not in [''emergencia'', ''repaso_15'']
+      }}'
+  - alias: ¿Aviso sonoro? (repetir sólo la orden al coche no vuelve a sonar)
+    variables:
+      sonoro: "{{ origen not in ['emergencia', 'repaso_15']\n   or cortados | reject('eq',
+        'coche') | list | count > 0 }}"
+  - alias: Sirena
+    if:
+    - condition: template
+      value_template: '{{ sonoro }}'
+    then:
+    - action: siren.turn_on
+      target:
+        entity_id: siren.yelmo
+      data:
+        volume_level: 0.25
+        duration: 7
+        tone: Alarm 5
+      continue_on_error: true
+  - action: persistent_notification.create
+    data:
+      notification_id: consumo_alto_{{ evento }}
+      title: ⚠️ Consumo muy alto en el inversor · v10
+      message: "\U0001F552 {{ now().strftime('%H:%M:%S') }} · {{ 'EMERGENCIA' if emergencia
+        else 'Escalonado' }} · {{ origen }}\n\n⚡ Inicial: {{ potencia_inicial | round(0)
+        | int }} W · Final: {{ final_texto }}\n\n{{ estado_icono }} {{ estado_texto
+        }}\n\n---\n\n\U0001F6E1️ Acciones ejecutadas:\n\n{{ acciones | join('\\n\\n')
+        if acciones | count > 0 else 'Sin cargas controlables disponibles.' }}\n\n---\n\n\U0001F697
+        Coche: {{ states('sensor.m_ext_coche_coche_consumo') | float(0) | round(0)
+        | int }} W\n\n\U0001F525 Apoyo eléctrico ACS: {{ states('sensor.m2_aerotermia_apoyo_electrico_potencia')
+        | float(0) | round(0) | int }} W\n\n♨️❄️ Aerotermia total: {{ states('sensor.baxi_total_potencia')
+        | float(0) | round(0) | int }} W\n\n\U0001F455 Lavadora: {{ states('sensor.lavadora_potencia')
+        | float(0) | round(0) | int }} W\n\n\U0001F37D️ Lavavajillas: {{ states('sensor.lavavajillas_potencia')
+        | float(0) | round(0) | int }} W\n\n\U0001F373 Vitro: {{ states('sensor.m_var_em2_power')
+        | float(0) | round(0) | int }} W\n\n\U0001F355 Horno: {{ states('sensor.m_var_em0_power')
+        | float(0) | round(0) | int }} W\n\n\U0001F374 Auxiliar cocina: {{ states('sensor.m_aux_phase_a_active_power')
+        | float(0) | round(0) | int }} W\n\n\U0001F6CB️ Auxiliar habitaciones: {{
+        states('sensor.m_aux_phase_b_active_power') | float(0) | round(0) | int }}
+        W\n\n\U0001F4BB Auxiliar IT: {{ states('sensor.m_aux_phase_c_active_power')
+        | float(0) | round(0) | int }} W\n\n\U0001F4A1 Luces: {{ states('sensor.m_var_em1_power')
+        | float(0) | round(0) | int }} W"
+    continue_on_error: true
+  - alias: Voz (si aún está hablando se omite, para no bloquear el siguiente repaso)
+    if:
+    - condition: template
+      value_template: '{{ sonoro and not is_state(''script.notificar_con_mensaje_de_voz'',
+        ''on'') }}'
+    then:
+    - action: script.turn_on
+      target:
+        entity_id: script.notificar_con_mensaje_de_voz
+      data:
+        variables:
+          zona: surface cocina
+          title: 'Advertencia. Consumo muy alto detectado. La potencia inicial era
+            de {{ potencia_inicial | round(0) | int }} vatios. {% if potencia_final
+            >= 0 %}La potencia actual es de {{ potencia_final | round(0) | int }}
+            vatios.{% endif %} {% if acciones | count > 0 %}Medidas de protección
+            aplicadas: {{ acciones | count }}.{% else %}No había cargas controlables
+            que desconectar.{% endif %} {{ estado_texto }}'
+      continue_on_error: true
+  - alias: Luces (si aún parpadean se omite)
+    if:
+    - condition: template
+      value_template: '{{ sonoro and not is_state(''script.encender_luces_casa_parpadeantes_alertas'',
+        ''on'') }}'
+    then:
+    - action: script.turn_on
+      target:
+        entity_id: script.encender_luces_casa_parpadeantes_alertas
+      data:
+        variables:
+          color_name: YELLOW
+      continue_on_error: true
+  - alias: Refrescar el estado del coche (al final, y sólo si no queda sobrecarga
+      que repasar)
+    if:
+    - condition: template
+      value_template: '{{ ''coche'' in cortados and nivel_final != ''alto'' }}'
+    then:
+    - action: button.press
+      target:
+        entity_id: button.ioniq_force_refresh
+      continue_on_error: true
+  mode: queued
+  max: 4
+  max_exceeded: silent
