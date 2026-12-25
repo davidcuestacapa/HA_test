@@ -5456,3 +5456,134 @@
   mode: queued
   max: 4
   max_exceeded: silent
+- id: '1798231394780'
+  alias: EMS Clima · Recuperador ventilación
+  description: 'Ventila como mucho una vez al día y 2 h.  Invierno/entretiempo: a
+    mediodía, según temperatura exterior, sol en la fachada sur y humedad.  Verano:
+    de noche, si fuera está más fresco.  HA decide; el Shelly corta por sí solo.
+
+    '
+  triggers:
+  - trigger: time
+    alias: Intentos de invierno (horas centrales)
+    at:
+    - '11:00:00'
+    - '12:30:00'
+    - '13:15:00'
+    - '14:00:00'
+    - '14:45:00'
+    - '15:30:00'
+  - trigger: time
+    alias: Intentos de verano (noche)
+    at:
+    - 03:00:00
+    - 05:00:00
+    - 06:30:00
+  conditions:
+  - condition: state
+    alias: Recuperador apagado y disponible
+    entity_id: switch.recuperador_ventilacion
+    state: 'off'
+  - condition: state
+    alias: Hay energía (ni Bajo ni Crítico)
+    entity_id: sensor.nivel_energetico
+    state:
+    - Normal
+    - Alto
+    - Excelente
+  - condition: template
+    alias: Una vez al día (16 h, vale también para la noche)
+    value_template: '{{ horas_desde >= 16 }}'
+  - condition: template
+    alias: Toca ventilar ahora
+    value_template: '{{ minutos > 0 }}'
+  actions:
+  - variables:
+      duracion: '{{ minutos_manual if manual or minutos <= 0 else minutos }}'
+      int_inicio: '{{ interior }}'
+  - alias: Encender con apagado propio en el Shelly (Gen3)
+    action: shelly.command
+    data:
+      device_id: '{{ device_id(''switch.recuperador_ventilacion'') }}'
+      command: Switch.Set
+      params:
+        id: 0
+        'on': true
+        toggle_after: '{{ duracion * 60 }}'
+  - alias: Esperar a que HA lo vea encendido
+    wait_template: '{{ is_state(''switch.recuperador_ventilacion'', ''on'') }}'
+    timeout: 00:00:30
+    continue_on_timeout: true
+  - alias: Vigilar hasta fin de tiempo, frío o falta de energía
+    wait_template: "{% set v = sensores_temp | map('states') | select('is_number')
+      | map('float') | list %} {% set ti = v | median if v | count > 0\n            else
+      state_attr('climate.zona1', 'current_temperature') | float(none) %}\n{% set
+      nivel = states('sensor.nivel_energetico') %} {% set te = states('sensor.cerce_outdoor_temperature')
+      | float(none) %} {{ is_state('switch.recuperador_ventilacion', 'off')\n   or
+      nivel == 'Crítico'\n   or (not manual and nivel == 'Bajo')\n   or (not manual
+      and not es_verano and ti is number\n       and (ti < int_min\n            or
+      (int_inicio is number\n                and (int_inicio - ti) | round(2) >= caida_max)))\n
+      \  or (not manual and tramo | trim == 'noche' and ti is number and te is number\n
+      \      and (ti <= verano_int_min or te > ti - 1)) }}"
+    timeout:
+      minutes: '{{ duracion + 1 }}'
+    continue_on_timeout: true
+  - alias: Apagar si sigue encendido
+    if:
+    - condition: state
+      entity_id: switch.recuperador_ventilacion
+      state: 'on'
+    then:
+    - action: switch.turn_off
+      target:
+        entity_id: switch.recuperador_ventilacion
+  mode: single
+  max_exceeded: silent
+  variables:
+    t_templada: 14
+    t_media: 8
+    t_fria: 4
+    nubes_max: 60
+    hum_alta: 65
+    hum_baja: 40
+    int_min: 19
+    caida_max: 0.7
+    verano_int_arranque: 23
+    verano_int_min: 22
+    minutos_manual: 30
+    sensores_temp:
+    - sensor.presencia_cocina_temperature
+    - sensor.presencia1_salon_temperature
+    - sensor.presencia2_salon_temperature
+    manual: '{{ trigger is not defined or trigger.platform | default(none) is none
+      }}'
+    es_verano: '{{ ''verano'' in states(''input_select.ems_modo_climatizacion'') |
+      lower }}'
+    exterior: '{{ states(''sensor.cerce_outdoor_temperature'') | float(none) }}'
+    interior: "{% set v = sensores_temp | map('states') | select('is_number') | map('float')
+      | list %} {{ v | median if v | count > 0\n   else state_attr('climate.zona1',
+      'current_temperature') | float(none) }}"
+    humedad: "{% set v = ['sensor.presencia_cocina_humidity',\n            'sensor.presencia1_salon_humidity',\n
+      \           'sensor.presencia2_salon_humidity']\n           | map('states')
+      | select('is_number') | map('float') | list %}\n{{ v | median if v | count >
+      0 else 50 }}"
+    sol_sur: '{% set el = state_attr(''sun.sun'', ''elevation'') | float(-90) %} {%
+      set az = state_attr(''sun.sun'', ''azimuth'') | float(0) %} {% set n = state_attr(''weather.forecast_casa'',
+      ''cloud_coverage'') %} {{ el > 10 and 135 <= az <= 225 and n is number and n
+      < nubes_max }}'
+    horas_desde: '{% set u = this.attributes.last_triggered %} {{ 999 if u is none
+      else ((now() - u).total_seconds() / 3600) | round(2) }}'
+    dias_desde: '{% set u = this.attributes.last_triggered %} {{ 99 if u is none else
+      (now().date() - as_local(u).date()).days }}'
+    tramo: "{% set m = now().hour * 60 + now().minute %} {% set atrasada = dias_desde
+      >= 3 %} {% if exterior is not number or interior is not number %}no {% elif
+      es_verano %}\n  {% if not 175 <= m <= 420 %}no\n  {% elif interior >= verano_int_arranque
+      and exterior <= interior - 2 %}noche\n  {% elif atrasada and m >= 385 %}minimo\n
+      \ {% else %}no{% endif %}\n{% elif not 655 <= m <= 960 or interior < int_min
+      + 0.3 %}no {% elif t_templada <= exterior <= 25 %}templado {% elif t_media <=
+      exterior < t_templada and m >= 745 %}medio {% elif t_fria <= exterior < t_media
+      and m >= 745\n        and (sol_sur or humedad >= hum_alta) %}frio\n{% elif atrasada
+      and m >= 925 %}minimo {% else %}no{% endif %}"
+    minutos: "{% set base = {'templado': 120, 'medio': 90, 'frio': 60,\n               'minimo':
+      30, 'noche': 120}.get(tramo | trim, 0) %}\n{{ [base, 60] | min if not es_verano
+      and humedad < hum_baja else base }}"
