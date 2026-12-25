@@ -5164,15 +5164,6 @@
         espera: 7
         flag_ems: true
         emergencia: true
-      - clave: dhw
-        nombre: ♨️ DHW → Eco
-        tipo: dhw
-        sensor: sensor.baxi_bomba_potencia
-        entidad: water_heater.instalaciones_dhw
-        umbral: 1200
-        espera: 7
-        flag_ems: true
-        emergencia: false
       - clave: lavadora
         nombre: "\U0001F455 Lavadora → OFF"
         tipo: switch
@@ -5182,6 +5173,15 @@
         espera: 7
         flag_ems: false
         emergencia: true
+      - clave: dhw
+        nombre: ♨️ DHW → Eco
+        tipo: dhw
+        sensor: sensor.baxi_bomba_potencia
+        entidad: water_heater.instalaciones_dhw
+        umbral: 1200
+        espera: 7
+        flag_ems: true
+        emergencia: false
       - clave: lavavajillas
         nombre: "\U0001F37D️ Lavavajillas → OFF"
         tipo: switch
