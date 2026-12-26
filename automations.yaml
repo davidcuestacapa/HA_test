@@ -2888,11 +2888,12 @@
             }}"
   mode: single
 - id: '1792670330154'
-  alias: EMS Clima - Persianas laterales por ganancia térmica (fachada SE) v8
+  alias: EMS Clima - Persianas laterales por ganancia térmica (fachada SE) v8.1
   description: "Ciclo único: abre con sol útil (az 130-155°, lux >2880 o nubes <30
     % si el sensor falla), EMS en Auto y máxima del día <24 °C. \nEspera en la misma
     ejecución hasta que deje de cumplirse y cierra. \nv8: si HA arranca con un ciclo
-    a medias (última apertura < 3 h 15 min) y ya no hay sol útil, cierra."
+    a medias (última apertura < 3 h 15 min) y ya no hay sol útil, cierra. v8.1: al
+    cerrar anota en Actividad el antes y después (temperatura, humedad, aerotermia)."
   triggers:
   - trigger: numeric_state
     entity_id: sensor.sun_solar_azimuth
@@ -2982,9 +2983,64 @@
       action: scene.turn_on
       target:
         entity_id: scene.segun_sol_persianas_laterales_cerrar_todas
+  - alias: Anotar antes y después (sólo si ha habido ciclo)
+    if:
+    - condition: template
+      value_template: '{{ sol_util }}'
+    then:
+    - alias: Lecturas al terminar
+      continue_on_error: true
+      variables:
+        resumen: "{% set ti = sensores_temp | map('states') | select('is_number')
+          | map('float') | list %}\n{% set hi = sensores_hum | map('states') | select('is_number')
+          | map('float') | list %}\n{% set t = ti | median if ti else none %}\n{%
+          set h = hi | median if hi else none %}\n{% set c = states(sensores_temp[0])
+          | float(none) %}\n{% set te = states('sensor.cerce_outdoor_temperature')
+          | float(none) %}\n{% set kwh = states('sensor.baxi_consumo_hoy') | float(none)
+          %}\n{% set az = states('sensor.sun_solar_azimuth') | float(0) %}\n{% set
+          lux = states('sensor.presencia_ext_este_illuminance') %}\n{% set min = ((now().timestamp()
+          - inicio.ts) / 60) | round(0) | int %}\n{% set l = namespace(p=[(min //
+          60) ~ ' h ' ~ (min % 60) ~ ' min']) %}\n{% if t is number and inicio.t is
+          number %}\n  {% set l.p = l.p + ['interior ' ~ '%.1f → %.1f °C (%+.1f)'
+          | format(inicio.t, t, t - inicio.t)] %}\n{% endif %}\n{% if c is number
+          and inicio.c is number %}\n  {% set l.p = l.p + ['cocina ' ~ '%+.1f' | format(c
+          - inicio.c)] %}\n{% endif %}\n{% if h is number and inicio.h is number %}\n
+          \ {% set l.p = l.p + ['humedad ' ~ '%.0f → %.0f %% (%+.0f)' | format(inicio.h,
+          h, h - inicio.h)] %}\n{% endif %}\n{% if te is number and inicio.te is number
+          %}\n  {% set l.p = l.p + ['exterior ' ~ '%.1f → %.1f °C' | format(inicio.te,
+          te)] %}\n{% endif %}\n{% if kwh is number and inicio.kwh is number and kwh
+          >= inicio.kwh %}\n  {% set l.p = l.p + ['aerotermia ' ~ '%.1f kWh' | format(kwh
+          - inicio.kwh)] %}\n{% endif %}\n{% if not is_state('input_select.ems_modo_climatizacion',
+          'Auto') %}\n  {% set fin = 'EMS fuera de Auto' %}\n{% elif az >= 155 %}\n
+          \ {% set fin = 'fin de ventana' %}\n{% elif not lux | is_number %}\n  {%
+          set fin = 'sin sol (respaldo nubes)' %}\n{% elif lux | float < 2800 %}\n
+          \ {% set fin = 'sin sol' %}\n{% else %}\n  {% set fin = 'tope 3 h' %}\n{%
+          endif %}\n{{ (l.p + ['cierre: ' ~ fin]) | join(' · ') | replace('.', ',')
+          }}{{ ' (retomado tras reinicio)' if huerfana }}"
+    - alias: Escribirlo en Actividad
+      continue_on_error: true
+      action: logbook.log
+      data:
+        name: Persianas laterales SE
+        message: '{{ resumen }}'
+        entity_id: '{{ this.entity_id }}'
   mode: single
   max_exceeded: silent
   variables:
+    sensores_temp:
+    - sensor.presencia_cocina_temperature
+    - sensor.presencia1_salon_temperature
+    - sensor.presencia2_salon_temperature
+    sensores_hum:
+    - sensor.presencia_cocina_humidity
+    - sensor.presencia1_salon_humidity
+    - sensor.presencia2_salon_humidity
+    inicio: "{% set t = sensores_temp | map('states') | select('is_number') | map('float')
+      | list %} {% set h = sensores_hum | map('states') | select('is_number') | map('float')
+      | list %} {{ {'ts': now().timestamp(),\n    't': t | median if t else none,\n
+      \   'c': states(sensores_temp[0]) | float(none),\n    'h': h | median if h else
+      none,\n    'te': states('sensor.cerce_outdoor_temperature') | float(none),\n
+      \   'kwh': states('sensor.baxi_consumo_hoy') | float(none)} }}"
     sol_util: "{% set az = states('sensor.sun_solar_azimuth') | float(0) %} {% set
       lux = states('sensor.presencia_ext_este_illuminance') %} {% set sol = (lux |
       float > 2880) if lux | is_number\n   else (state_attr('weather.forecast_casa',
