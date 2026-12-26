@@ -5461,12 +5461,12 @@
   max: 4
   max_exceeded: silent
 - id: '1798231394780'
-  alias: EMS Clima · Recuperador ventilación
-  description: 'Ventila como mucho una vez al día y 2 h.  Invierno/entretiempo: a
-    mediodía, según temperatura exterior, sol en la fachada sur y humedad.  Verano:
-    de noche, si fuera está más fresco.  HA decide; el Shelly corta por sí solo.
-
-    '
+  alias: EMS Clima - Recuperador ventilación v2
+  description: "v2 permite encendido manual del interruptor (para ventilar 30min)\nVentila
+    como mucho una vez al día y 2 h.\nInvierno/entretiempo: a mediodía, según temperatura
+    exterior, sol en la fachada sur y humedad. \nVerano: de noche, si fuera está más
+    fresco. S\ni alguien enciende el interruptor (dashboard, app o pulsador) le pone
+    30 min. HA decide; el Shelly corta.\n"
   triggers:
   - trigger: time
     alias: Intentos de invierno (horas centrales)
@@ -5483,24 +5483,35 @@
     - 03:00:00
     - 05:00:00
     - 06:30:00
-  conditions:
-  - condition: state
-    alias: Recuperador apagado y disponible
+  - trigger: state
+    alias: Encendido a mano (dashboard, app o pulsador)
     entity_id: switch.recuperador_ventilacion
-    state: 'off'
-  - condition: state
-    alias: Hay energía (ni Bajo ni Crítico)
-    entity_id: sensor.nivel_energetico
-    state:
-    - Normal
-    - Alto
-    - Excelente
-  - condition: template
-    alias: Una vez al día (16 h, vale también para la noche)
-    value_template: '{{ horas_desde >= 16 }}'
-  - condition: template
-    alias: Toca ventilar ahora
-    value_template: '{{ minutos > 0 }}'
+    from: 'off'
+    to: 'on'
+    id: encendido
+  conditions:
+  - or:
+    - condition: trigger
+      alias: Encendido a mano → sólo hay que ponerle tiempo
+      id: encendido
+    - and:
+      - condition: state
+        alias: Recuperador apagado y disponible
+        entity_id: switch.recuperador_ventilacion
+        state: 'off'
+      - condition: state
+        alias: Hay energía (ni Bajo ni Crítico)
+        entity_id: sensor.nivel_energetico
+        state:
+        - Normal
+        - Alto
+        - Excelente
+      - condition: template
+        alias: Una vez al día (16 h, vale también para la noche)
+        value_template: '{{ horas_desde >= 16 }}'
+      - condition: template
+        alias: Toca ventilar ahora
+        value_template: '{{ minutos > 0 }}'
   actions:
   - variables:
       duracion: '{{ minutos_manual if manual or minutos <= 0 else minutos }}'
@@ -5559,8 +5570,8 @@
     - sensor.presencia_cocina_temperature
     - sensor.presencia1_salon_temperature
     - sensor.presencia2_salon_temperature
-    manual: '{{ trigger is not defined or trigger.platform | default(none) is none
-      }}'
+    manual: "{{ trigger is not defined or trigger.platform | default(none) is none\n
+      \  or trigger.id | default('') == 'encendido' }}"
     es_verano: '{{ ''verano'' in states(''input_select.ems_modo_climatizacion'') |
       lower }}'
     exterior: '{{ states(''sensor.cerce_outdoor_temperature'') | float(none) }}'
