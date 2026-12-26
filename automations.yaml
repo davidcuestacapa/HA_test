@@ -5599,3 +5599,189 @@
     minutos: "{% set base = {'templado': 120, 'medio': 90, 'frio': 60,\n               'minimo':
       30, 'noche': 120}.get(tramo | trim, 0) %}\n{{ [base, 60] | min if not es_verano
       and humedad < hum_baja else base }}"
+- id: '1798305363666'
+  alias: EMS Clima - Persianas delanteras por ganancia térmica (fachada S y O) v4
+  description: "Sol tratado como fuente termica = aerotermia pero con Coste 0 + consumo
+    elec 0\nCiclo único por tramos de azimut (120-250°): abre cocina y salón según
+    el sol libra la pérgola, con sol directo, EMS en Auto y máxima del día <24 °C.
+    \ Espera en la misma ejecución y, tras 10 min sin cumplirse, cierra sólo lo que
+    abrió (parcial con familia en casa, total si está vacía).\nRelevo con las laterales
+    SE: hasta 140° manda el lux este, de 140 a 155° vale cualquiera de los dos y desde
+    155° manda el lux del parking. Si HA arranca con un ciclo a medias, lo  retoma
+    o cierra. \n\n   PTE Cambiar tª <22º fija a ¿Necesita calor la vivienda? con un
+    binary_sensor.ems_demanda_calor y parecido\n   con geometria solar binary_sensor.sol_fachada_lateral
+    ON/OFF considerando  azimut,\n   época del año, obstáculos casa Rubén, elevación
+    solar\n\nv2 se añade persiana salón cuando sol bajo pérgola. Verificar azimut
+    y quitar aviso voz v3 se añade Persiana salon izq y elevación de 10 a 8. condiciones
+    cierre independiente cocina"
+  triggers:
+  - trigger: numeric_state
+    entity_id: sensor.sun_solar_azimuth
+    above: 120
+    alias: Entra en ventana (sol bajo la pérgola)
+  - trigger: numeric_state
+    entity_id: sensor.sun_solar_azimuth
+    above: 140
+    alias: El sol libra la pérgola en cocina
+  - trigger: numeric_state
+    entity_id: sensor.presencia_ext_este_illuminance
+    above: 2880
+    for:
+      minutes: 3
+    alias: Sol directo en el lux este
+  - trigger: numeric_state
+    entity_id: sensor.presencia_ext_parking_illuminance
+    above: 2890
+    for:
+      minutes: 3
+    alias: Sol directo en el lux del parking
+  - trigger: template
+    value_template: "{{ not (states('sensor.presencia_ext_este_illuminance') | is_number\n
+      \       and states('sensor.presencia_ext_parking_illuminance') | is_number)\n
+      \  and state_attr('weather.forecast_casa', 'cloud_coverage') | float(100) <
+      30 }}\n"
+    for:
+      minutes: 3
+    alias: Respaldo - algún lux caído y cielo despejado
+  - trigger: state
+    entity_id: input_select.ems_modo_climatizacion
+    to: Auto
+    alias: EMS pasa a Auto
+  - trigger: numeric_state
+    entity_id: input_number.ems_temperatura_maxima_hoy
+    below: 24
+    alias: Máxima del día baja de 24
+  - trigger: homeassistant
+    event: start
+    id: arranque
+    alias: Arranque de HA
+  conditions:
+  - alias: Hay sol útil o HA arrancó con un ciclo a medias
+    condition: template
+    value_template: '{{ sol_util or huerfana }}'
+  actions:
+  - alias: Abrir por tramos y esperar si hay sol útil
+    if:
+    - condition: template
+      value_template: '{{ sol_util }}'
+    then:
+    - alias: Un paso por cada tramo de azimut
+      repeat:
+        sequence:
+        - alias: Tramo actual y persianas que cambian en él
+          variables:
+            tramo: "{{ umbrales | select('le', states('sensor.sun_solar_azimuth')
+              | float(0))\n   | list | last | default(0) }}"
+            mover: "{% set ns = namespace(l=[]) %} {% for c in propias %}\n  {% set
+              pasos = plan[c] | selectattr(0, 'le', tramo) | list %}\n  {% if pasos
+              and (repeat.first or pasos[-1][0] == tramo) %}\n    {% set ns.l = ns.l
+              + [{'cover': c, 'pos': pasos[-1][1]}] %}\n  {% endif %}\n{% endfor %}
+              {{ ns.l }}"
+        - alias: Colocar persianas
+          repeat:
+            for_each: '{{ mover }}'
+            sequence:
+            - action: cover.set_cover_position
+              continue_on_error: true
+              target:
+                entity_id: '{{ repeat.item.cover }}'
+              data:
+                position: '{{ repeat.item.pos }}'
+        - alias: Mantener hasta cambiar de tramo o perder el sol 10 min
+          repeat:
+            sequence:
+            - alias: Esperar a cambio de tramo o a que deje de cumplirse
+              wait_template: "{% set az = states('sensor.sun_solar_azimuth') | float(0)
+                %} {% set el = states('sensor.sun_solar_elevation') | float(0) %}
+                {% set este = states('sensor.presencia_ext_este_illuminance') %} {%
+                set park = states('sensor.presencia_ext_parking_illuminance') %} {%
+                set despejado = state_attr('weather.forecast_casa', 'cloud_coverage')
+                | float(100) < 30 %} {% set sol_e = (este | float > 2800) if este
+                | is_number else despejado %} {% set sol_p = (park | float > 2500)
+                if park | is_number else despejado %} {% set sol = sol_e if az < 140
+                else ((sol_e or sol_p) if az < 155 else sol_p) %} {% set sigue = 120
+                <= az < 250 and sol and el > (0 if az < 180 else 8)\n   and is_state('input_select.ems_modo_climatizacion',
+                'Auto') %}\n{{ not sigue or umbrales | select('le', az) | list | last
+                | default(0) != tramo }}"
+            - alias: Si no se cumple, 10 min de margen para recuperarse
+              wait_template: "{% set az = states('sensor.sun_solar_azimuth') | float(0)
+                %} {% set el = states('sensor.sun_solar_elevation') | float(0) %}
+                {% set este = states('sensor.presencia_ext_este_illuminance') %} {%
+                set park = states('sensor.presencia_ext_parking_illuminance') %} {%
+                set despejado = state_attr('weather.forecast_casa', 'cloud_coverage')
+                | float(100) < 30 %} {% set sol_e = (este | float > 2800) if este
+                | is_number else despejado %} {% set sol_p = (park | float > 2500)
+                if park | is_number else despejado %} {% set sol = sol_e if az < 140
+                else ((sol_e or sol_p) if az < 155 else sol_p) %} {{ 120 <= az < 250
+                and sol and el > (0 if az < 180 else 8)\n   and is_state('input_select.ems_modo_climatizacion',
+                'Auto') }}"
+              timeout: 00:10:00
+              continue_on_timeout: true
+            until:
+            - condition: template
+              value_template: "{{ not wait.completed or umbrales\n   | select('le',
+                states('sensor.sun_solar_azimuth') | float(0))\n   | list | last |
+                default(0) != tramo }}"
+        until:
+        - condition: template
+          value_template: '{{ not wait.completed }}'
+  - alias: Qué cerrar y hasta dónde
+    variables:
+      destino: '{{ pos_parcial if is_state(''input_boolean.familia_en_casa'', ''on'')
+        else 0 }}'
+      cerrar: "{% set az = states('sensor.sun_solar_azimuth') | float(360) %} {% set
+        ns = namespace(l=[]) %} {% for c in propias if plan[c][0][0] <= az\n   and
+        state_attr(c, 'current_position') | int(101) > destino %}\n  {% set ns.l =
+        ns.l + [c] %}\n{% endfor %} {{ ns.l }}"
+  - alias: Cerrar lo que abrió el ciclo
+    repeat:
+      for_each: '{{ cerrar }}'
+      sequence:
+      - action: cover.set_cover_position
+        continue_on_error: true
+        target:
+          entity_id: '{{ repeat.item }}'
+        data:
+          position: '{{ destino }}'
+  mode: single
+  max_exceeded: silent
+  variables:
+    pos_parcial: 20
+    plan:
+      cover.persiana_cocina_cover_0:
+      - - 120
+        - 65
+      - - 140
+        - 100
+      cover.persiana_salon_del_dcha_cover_0:
+      - - 137
+        - 55
+      - - 140
+        - 45
+      - - 190
+        - 100
+      cover.persiana_salon_del_izda_cover_0:
+      - - 140
+        - 35
+      - - 220
+        - 100
+    umbrales: '{{ plan.values() | sum(start=[]) | map(''first'') | unique | sort |
+      list }}'
+    sol_util: "{% set az = states('sensor.sun_solar_azimuth') | float(0) %} {% set
+      el = states('sensor.sun_solar_elevation') | float(0) %} {% set este = states('sensor.presencia_ext_este_illuminance')
+      %} {% set park = states('sensor.presencia_ext_parking_illuminance') %} {% set
+      despejado = state_attr('weather.forecast_casa', 'cloud_coverage') | float(100)
+      < 30 %} {% set sol_e = (este | float > 2880) if este | is_number else despejado
+      %} {% set sol_p = (park | float > 2890) if park | is_number else despejado %}
+      {% set sol = sol_e if az < 140 else ((sol_e or sol_p) if az < 155 else sol_p)
+      %} {{ 120 <= az < 250 and sol\n   and el > (0 if az < 180 else 8)\n   and (az
+      >= 140 or el < 28)\n   and is_state('input_select.ems_modo_climatizacion', 'Auto')\n
+      \  and states('input_number.ems_temperatura_maxima_hoy') | float(99) < 24 }}"
+    huerfana: "{% set u = this.attributes.last_triggered %} {{ trigger.id == 'arranque'
+      and u is not none\n   and (now() - u).total_seconds() < 9 * 3600 }}"
+    propias: "{% set az = states('sensor.sun_solar_azimuth') | float(0) %} {% set
+      ns = namespace(l=[]) %} {% for c, pasos in plan.items() %}\n  {% set ref = [az,
+      pasos[0][0]] | max %}\n  {% set paso = pasos | selectattr(0, 'le', ref) | list
+      | last %}\n  {% if huerfana or state_attr(c, 'current_position') | int(-1) <
+      paso[1] %}\n    {% set ns.l = ns.l + [c] %}\n  {% endif %}\n{% endfor %} {{
+      ns.l }}"
