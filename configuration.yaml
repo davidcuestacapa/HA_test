@@ -7,7 +7,7 @@ frontend:
 
 homeassistant:
   allowlist_external_dirs:
-    - /config/media
+    - /config/_calibracion
     - /config/www
 
 # My own handmade automations
