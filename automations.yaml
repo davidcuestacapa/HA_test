@@ -2898,8 +2898,9 @@
     above: 130
     alias: Entra en ventana de azimut
   - trigger: numeric_state
-    entity_id: sensor.presencia_ext_este_illuminance
-    above: 2889
+    entity_id:
+    - sensor.presencia_ext_este_illuminance
+    above: 2880
     for:
       minutes: 3
     alias: Sol directo en fachada
@@ -2935,7 +2936,7 @@
   - alias: Sol directo (lux sensor fachada o si no responde, nubosidad <30% )
     condition: template
     value_template: "{% set lux = states('sensor.presencia_ext_este_illuminance')
-      %} {% if lux | is_number %}\n  {{ lux | float > 2889 }}\n{% else %}\n  {{ state_attr('weather.forecast_casa',
+      %} {% if lux | is_number %}\n  {{ lux | float > 2880 }}\n{% else %}\n  {{ state_attr('weather.forecast_casa',
       'cloud_coverage') | float(100) < 30 }}\n{% endif %}\n"
   - alias: EMS en Auto
     condition: state
@@ -4313,14 +4314,15 @@
 - id: '1796636684950'
   alias: EMS Calibración Sol/Sombra Este - Registro de horizonte solar (fachada SE)
   description: 'Registra azimut/elevación cuando el sensor este detecta sol directo
-    (>=2890) y cuando lo pierde (<2500). Sirve para construir la máscara de horizonte.
+    (>=2880) y cuando lo pierde (<2500). Sirve para construir la máscara de horizonte.
 
     Para ver estadísticas de varios días ver en actividad filtrando por esta entidad
     EMS Calibración '
   triggers:
   - trigger: numeric_state
-    entity_id: sensor.presencia_ext_este_illuminance
-    above: 2889
+    entity_id:
+    - sensor.presencia_ext_este_illuminance
+    above: 2880
     for:
       minutes: 1
     id: aparece
