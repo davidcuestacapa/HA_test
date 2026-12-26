@@ -2889,10 +2889,10 @@
   mode: single
 - id: '1792670330154'
   alias: EMS Clima - Persianas laterales por ganancia térmica (fachada SE) v8
-  description: 'Ciclo único: abre con sol útil (az 130-155°, lux >2880 o nubes <30
-    % si el sensor falla), EMS en Auto y máxima del día <24 °C. Espera en la misma
-    ejecución hasta que deje de cumplirse y cierra. v8: si HA arranca con un ciclo
-    a medias (última apertura < 3 h 15 min) y ya no hay sol útil, cierra.'
+  description: "Ciclo único: abre con sol útil (az 130-155°, lux >2880 o nubes <30
+    % si el sensor falla), EMS en Auto y máxima del día <24 °C. \nEspera en la misma
+    ejecución hasta que deje de cumplirse y cierra. \nv8: si HA arranca con un ciclo
+    a medias (última apertura < 3 h 15 min) y ya no hay sol útil, cierra."
   triggers:
   - trigger: numeric_state
     entity_id: sensor.sun_solar_azimuth
