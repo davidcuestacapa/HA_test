@@ -4714,7 +4714,7 @@
             type: below
             value:
               active_choice: number
-              number: 150
+              number: 130
           behavior: any
       sequence:
       - if:
