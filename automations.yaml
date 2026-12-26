@@ -2030,7 +2030,7 @@
   triggers:
   - entity_id:
     - binary_sensor.presencia_ext_este_presence
-    - binary_sensor.mov_exterior_norte_occupancy
+    - binary_sensor.mov_exterior_sur_occupancy
     to:
     - 'off'
     for:
@@ -2040,7 +2040,7 @@
     target:
       entity_id:
       - binary_sensor.presencia_ext_este_presence
-      - binary_sensor.mov_exterior_norte_occupancy
+      - binary_sensor.mov_exterior_sur_occupancy
     options:
       for: 00:00:00
       behavior: each
@@ -2051,8 +2051,8 @@
       - condition: occupancy.is_detected
         target:
           entity_id:
-          - binary_sensor.mov_exterior_norte_occupancy
           - binary_sensor.presencia_ext_este_presence
+          - binary_sensor.mov_exterior_sur_occupancy
         options:
           for: 00:00:00
           behavior: any
@@ -2060,7 +2060,7 @@
         target:
           entity_id:
           - sensor.presencia_ext_este_illuminance
-          - sensor.mov_exterior_norte_illuminance
+          - sensor.mov_exterior_sur_illuminance
         options:
           for: 00:00:00
           threshold:
@@ -2087,7 +2087,7 @@
         target:
           entity_id:
           - binary_sensor.presencia_ext_este_presence
-          - binary_sensor.mov_exterior_norte_occupancy
+          - binary_sensor.mov_exterior_sur_occupancy
         options:
           for: 00:00:00
           behavior: any
