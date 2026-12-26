@@ -5583,20 +5583,20 @@
       30, 'noche': 120}.get(tramo | trim, 0) %}\n{{ [base, 60] | min if not es_verano
       and humedad < hum_baja else base }}"
 - id: '1798305363666'
-  alias: EMS Clima - Persianas delanteras por ganancia térmica (fachada S y O) v4
+  alias: EMS Clima - Persianas delanteras por ganancia térmica (fachada S y O) v4.1
   description: "Sol tratado como fuente termica = aerotermia pero con Coste 0 + consumo
     elec 0\nCiclo único por tramos de azimut (120-250°): abre cocina y salón según
     el sol libra la pérgola, con sol directo, EMS en Auto y máxima del día <24 °C.
     \ Espera en la misma ejecución y, tras 10 min sin cumplirse (sol, no Auto, >250º
     o ele <8º), cierra sólo lo que abrió (parcial con familia en casa, total si está
-    vacía).\nRelevo con las laterales SE: hasta 140° manda el lux este, de 140 a 155°
-    vale cualquiera de los dos y desde 155° manda el lux del parking. Si HA arranca
-    con un ciclo a medias, lo  retoma o cierra. \n\n   PTE Cambiar tª <22º fija a
-    ¿Necesita calor la vivienda? con un binary_sensor.ems_demanda_calor y parecido\n
-    \  con geometria solar binary_sensor.sol_fachada_lateral ON/OFF considerando  azimut,\n
-    \  época del año, obstáculos casa Rubén, elevación solar\n\nv2 se añade persiana
-    salón cuando sol bajo pérgola. Verificar azimut y quitar aviso voz v3 se añade
-    Persiana salon izq y elevación de 10 a 8. condiciones cierre independiente cocina"
+    vacía).\nEl sol lo da el lux del parking, que está en el marco de la persiana
+    de  cocina (>2890 abre, <2800 cierra).  Si HA arranca con un ciclo a medias, lo
+    retoma o cierra.\n\n   PTE Cambiar tª <22º fija a ¿Necesita calor la vivienda?
+    con un binary_sensor.ems_demanda_calor y parecido\n   con geometria solar binary_sensor.sol_fachada_lateral
+    ON/OFF considerando  azimut,\n   época del año, obstáculos casa Rubén, elevación
+    solar\n\nv2 se añade persiana salón cuando sol bajo pérgola. Verificar azimut
+    y quitar aviso voz v3 se añade Persiana salon izq y elevación de 10 a 8. condiciones
+    cierre independiente cocina"
   triggers:
   - trigger: numeric_state
     entity_id: sensor.sun_solar_azimuth
@@ -5607,25 +5607,18 @@
     above: 140
     alias: El sol libra la pérgola en cocina
   - trigger: numeric_state
-    entity_id: sensor.presencia_ext_este_illuminance
-    above: 2880
-    for:
-      minutes: 3
-    alias: Sol directo en el lux este
-  - trigger: numeric_state
     entity_id: sensor.presencia_ext_parking_illuminance
     above: 2890
     for:
       minutes: 3
-    alias: Sol directo en el lux del parking
+    alias: Sol directo en el marco de la cocina
   - trigger: template
-    value_template: "{{ not (states('sensor.presencia_ext_este_illuminance') | is_number\n
-      \       and states('sensor.presencia_ext_parking_illuminance') | is_number)\n
+    value_template: "{{ not states('sensor.presencia_ext_parking_illuminance') | is_number\n
       \  and state_attr('weather.forecast_casa', 'cloud_coverage') | float(100) <
       30 }}\n"
     for:
       minutes: 3
-    alias: Respaldo - algún lux caído y cielo despejado
+    alias: Respaldo - sensor lux caído y cielo despejado
   - trigger: state
     entity_id: input_select.ems_modo_climatizacion
     to: Auto
@@ -5676,27 +5669,21 @@
             - alias: Esperar a cambio de tramo o a que deje de cumplirse
               wait_template: "{% set az = states('sensor.sun_solar_azimuth') | float(0)
                 %} {% set el = states('sensor.sun_solar_elevation') | float(0) %}
-                {% set este = states('sensor.presencia_ext_este_illuminance') %} {%
-                set park = states('sensor.presencia_ext_parking_illuminance') %} {%
-                set despejado = state_attr('weather.forecast_casa', 'cloud_coverage')
-                | float(100) < 30 %} {% set sol_e = (este | float > 2800) if este
-                | is_number else despejado %} {% set sol_p = (park | float > 2500)
-                if park | is_number else despejado %} {% set sol = sol_e if az < 140
-                else ((sol_e or sol_p) if az < 155 else sol_p) %} {% set sigue = 120
-                <= az < 250 and sol and el > (0 if az < 180 else 8)\n   and is_state('input_select.ems_modo_climatizacion',
+                {% set park = states('sensor.presencia_ext_parking_illuminance') %}
+                {% set despejado = state_attr('weather.forecast_casa', 'cloud_coverage')
+                | float(100) < 30 %} {% set sol = (park | float > 2800) if park |
+                is_number else despejado %} {% set sigue = 120 <= az < 250 and sol
+                and el > (0 if az < 180 else 8)\n   and is_state('input_select.ems_modo_climatizacion',
                 'Auto') %}\n{{ not sigue or umbrales | select('le', az) | list | last
                 | default(0) != tramo }}"
             - alias: Si no se cumple, 10 min de margen para recuperarse
               wait_template: "{% set az = states('sensor.sun_solar_azimuth') | float(0)
                 %} {% set el = states('sensor.sun_solar_elevation') | float(0) %}
-                {% set este = states('sensor.presencia_ext_este_illuminance') %} {%
-                set park = states('sensor.presencia_ext_parking_illuminance') %} {%
-                set despejado = state_attr('weather.forecast_casa', 'cloud_coverage')
-                | float(100) < 30 %} {% set sol_e = (este | float > 2800) if este
-                | is_number else despejado %} {% set sol_p = (park | float > 2500)
-                if park | is_number else despejado %} {% set sol = sol_e if az < 140
-                else ((sol_e or sol_p) if az < 155 else sol_p) %} {{ 120 <= az < 250
-                and sol and el > (0 if az < 180 else 8)\n   and is_state('input_select.ems_modo_climatizacion',
+                {% set park = states('sensor.presencia_ext_parking_illuminance') %}
+                {% set despejado = state_attr('weather.forecast_casa', 'cloud_coverage')
+                | float(100) < 30 %} {% set sol = (park | float > 2800) if park |
+                is_number else despejado %} {{ 120 <= az < 250 and sol and el > (0
+                if az < 180 else 8)\n   and is_state('input_select.ems_modo_climatizacion',
                 'Auto') }}"
               timeout: 00:10:00
               continue_on_timeout: true
@@ -5751,15 +5738,13 @@
     umbrales: '{{ plan.values() | sum(start=[]) | map(''first'') | unique | sort |
       list }}'
     sol_util: "{% set az = states('sensor.sun_solar_azimuth') | float(0) %} {% set
-      el = states('sensor.sun_solar_elevation') | float(0) %} {% set este = states('sensor.presencia_ext_este_illuminance')
-      %} {% set park = states('sensor.presencia_ext_parking_illuminance') %} {% set
-      despejado = state_attr('weather.forecast_casa', 'cloud_coverage') | float(100)
-      < 30 %} {% set sol_e = (este | float > 2880) if este | is_number else despejado
-      %} {% set sol_p = (park | float > 2890) if park | is_number else despejado %}
-      {% set sol = sol_e if az < 140 else ((sol_e or sol_p) if az < 155 else sol_p)
-      %} {{ 120 <= az < 250 and sol\n   and el > (0 if az < 180 else 8)\n   and (az
-      >= 140 or el < 28)\n   and is_state('input_select.ems_modo_climatizacion', 'Auto')\n
-      \  and states('input_number.ems_temperatura_maxima_hoy') | float(99) < 24 }}"
+      el = states('sensor.sun_solar_elevation') | float(0) %} {% set park = states('sensor.presencia_ext_parking_illuminance')
+      %} {% set despejado = state_attr('weather.forecast_casa', 'cloud_coverage')
+      | float(100) < 30 %} {% set sol = (park | float > 2890) if park | is_number
+      else despejado %} {{ 120 <= az < 250 and sol\n   and el > (0 if az < 180 else
+      8)\n   and (az >= 140 or el < 28)\n   and is_state('input_select.ems_modo_climatizacion',
+      'Auto')\n   and states('input_number.ems_temperatura_maxima_hoy') | float(99)
+      < 24 }}"
     huerfana: "{% set u = this.attributes.last_triggered %} {{ trigger.id == 'arranque'
       and u is not none\n   and (now() - u).total_seconds() < 9 * 3600 }}"
     propias: "{% set az = states('sensor.sun_solar_azimuth') | float(0) %} {% set
