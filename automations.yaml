@@ -4311,12 +4311,11 @@
       value: '{{ pronostico[''weather.forecast_casa''].forecast[0].temperature }}'
   mode: single
 - id: '1796636684950'
-  alias: EMS Calibración Sol/Sombra - Registro de horizonte solar (este y sur parking)
-  description: 'Temporal. Registra azimut/elevación cuando al sensor este o al del
-    parking les aparece el sol directo (>2880 / >2890 lx) y cuando lo pierden (<2800
-    lx), durante 1 min. Mismo formato que el script de marcas a mano en los cristales:
-    fecha;punto;evento;azimut;elevación;lux este;lux parking;nubes. Se consulta en
-    Actividad filtrando por esta entidad.'
+  alias: EMS Calibración Sol/Sombra - Este (fachada SE)
+  description: 'Temporal. Registra azimut/elevación cuando al sensor este le aparece
+    el sol directo (>2880 lx) y cuando lo pierde (<2800 lx), durante 1 min. Sólo este
+    sensor: cada uno tiene su automatización. CSV común, separado por la columna punto:
+    fecha;punto;evento;azimut;elevación;lux;nubes'
   triggers:
   - trigger: numeric_state
     entity_id: sensor.presencia_ext_este_illuminance
@@ -4324,57 +4323,44 @@
     for:
       minutes: 1
     id: aparece
-    alias: Aparece el sol en el sensor este
+    alias: Sol directo detectado
   - trigger: numeric_state
     entity_id: sensor.presencia_ext_este_illuminance
     below: 2800
     for:
       minutes: 1
     id: desaparece
-    alias: Desaparece el sol del sensor este
-  - trigger: numeric_state
-    entity_id: sensor.presencia_ext_parking_illuminance
-    above: 2890
-    for:
-      minutes: 1
-    id: aparece
-    alias: Aparece el sol en el sensor del parking
-  - trigger: numeric_state
-    entity_id: sensor.presencia_ext_parking_illuminance
-    below: 2800
-    for:
-      minutes: 1
-    id: desaparece
-    alias: Desaparece el sol del sensor del parking
+    alias: Sol directo perdido
   conditions:
   - condition: state
     entity_id: sun.sun
     state: above_horizon
     alias: Sólo de día
   actions:
-  - alias: Componer la marca
+  - alias: Datos de la marca
     variables:
-      punto: '{{ ''Sensor lux parking'' if ''parking'' in trigger.entity_id else ''Sensor
-        lux este'' }}'
-      marca: '{{ now().strftime(''%Y-%m-%d %H:%M'') }};{{ punto }};{{ trigger.id |
-        upper }};{{ states(''sensor.sun_solar_azimuth'') | float(0) | round(1) }};{{
-        states(''sensor.sun_solar_elevation'') | float(0) | round(1) }};{{ states(''sensor.presencia_ext_este_illuminance'')
-        }};{{ states(''sensor.presencia_ext_parking_illuminance'') }};{{ state_attr(''weather.forecast_casa'',
-        ''cloud_coverage'') }}'
-  - alias: CSV permanente (activar cuando exista el notificador File)
-    enabled: true
+      punto: ESTE
+      evento: '{{ trigger.id | upper }}'
+      az: '{{ states(''sensor.sun_solar_azimuth'') | float(0) | round(1) }}'
+      el: '{{ states(''sensor.sun_solar_elevation'') | float(0) | round(1) }}'
+      lux: '{{ states(trigger.entity_id) | float(0) | round(0) | int }}'
+      nubes: '{{ state_attr(''weather.forecast_casa'', ''cloud_coverage'') }}'
+  - alias: Registro (Actividad)
+    action: logbook.log
+    data:
+      name: Horizonte solar ESTE
+      message: ESTE · {{ evento }} az {{ az }}° el {{ el }}° ({{ lux }} lx, nubes
+        {{ nubes }}%)
+      entity_id: '{{ this.entity_id }}'
+  - alias: CSV permanente
+    continue_on_error: true
     action: notify.send_message
     target:
       entity_id:
       - notify.horizonte_sol_persianas
     data:
-      message: '{{ marca }}'
-  - alias: Registro (Actividad)
-    action: logbook.log
-    data:
-      name: Horizonte solar
-      message: '{{ marca }}'
-      entity_id: '{{ this.entity_id }}'
+      message: '{{ now().strftime(''%Y-%m-%d %H:%M'') }};{{ punto }};{{ evento }};{{
+        az }};{{ el }};{{ lux }};{{ nubes }}'
   mode: queued
 - id: '1796661189867'
   alias: EMS EV - Registro de ciclos carga (km reales vs autonomía)
@@ -5782,3 +5768,55 @@
       | last %}\n  {% if huerfana or state_attr(c, 'current_position') | int(-1) <
       paso[1] %}\n    {% set ns.l = ns.l + [c] %}\n  {% endif %}\n{% endfor %} {{
       ns.l }}"
+- id: '1798311464903'
+  alias: EMS Calibración Sol/Sombra - Sur (parking)
+  description: 'Temporal. Registra azimut/elevación cuando al sensor del parking le
+    aparece el sol directo (>2890 lx) y cuando lo pierde (<2800 lx), durante 1 min.
+    Sólo este sensor: cada uno tiene su automatización. CSV común, separado por la
+    columna punto: fecha;punto;evento;azimut;elevación;lux;nubes'
+  triggers:
+  - trigger: numeric_state
+    entity_id: sensor.presencia_ext_parking_illuminance
+    above: 2890
+    for:
+      minutes: 1
+    id: aparece
+    alias: Sol directo detectado
+  - trigger: numeric_state
+    entity_id: sensor.presencia_ext_parking_illuminance
+    below: 2800
+    for:
+      minutes: 1
+    id: desaparece
+    alias: Sol directo perdido
+  conditions:
+  - condition: state
+    entity_id: sun.sun
+    state: above_horizon
+    alias: Sólo de día
+  actions:
+  - alias: Datos de la marca
+    variables:
+      punto: SUR
+      evento: '{{ trigger.id | upper }}'
+      az: '{{ states(''sensor.sun_solar_azimuth'') | float(0) | round(1) }}'
+      el: '{{ states(''sensor.sun_solar_elevation'') | float(0) | round(1) }}'
+      lux: '{{ states(trigger.entity_id) | float(0) | round(0) | int }}'
+      nubes: '{{ state_attr(''weather.forecast_casa'', ''cloud_coverage'') }}'
+  - alias: Registro (Actividad)
+    action: logbook.log
+    data:
+      name: Horizonte solar SUR
+      message: SUR · {{ evento }} az {{ az }}° el {{ el }}° ({{ lux }} lx, nubes {{
+        nubes }}%)
+      entity_id: '{{ this.entity_id }}'
+  - alias: CSV permanente
+    continue_on_error: true
+    action: notify.send_message
+    target:
+      entity_id:
+      - notify.horizonte_sol_persianas
+    data:
+      message: '{{ now().strftime(''%Y-%m-%d %H:%M'') }};{{ punto }};{{ evento }};{{
+        az }};{{ el }};{{ lux }};{{ nubes }}'
+  mode: queued
