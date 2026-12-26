@@ -5769,7 +5769,7 @@
       paso[1] %}\n    {% set ns.l = ns.l + [c] %}\n  {% endif %}\n{% endfor %} {{
       ns.l }}"
 - id: '1798311464903'
-  alias: EMS Calibración Sol/Sombra - Sur (parking)
+  alias: EMS Calibración persianas Sol/Sombra - S y O (porche y pérgola)
   description: 'Temporal. Registra azimut/elevación cuando al sensor del parking le
     aparece el sol directo (>2890 lx) y cuando lo pierde (<2800 lx), durante 1 min.
     Sólo este sensor: cada uno tiene su automatización. CSV común, separado por la
