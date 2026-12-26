@@ -4724,7 +4724,7 @@
         then:
         - data:
             color_temp_kelvin: 2000
-            brightness_pct: 30
+            brightness_pct: 15
             transition: 3
           target:
             entity_id:
