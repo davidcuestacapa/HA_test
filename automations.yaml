@@ -2958,8 +2958,9 @@
       above: 155
       alias: Fin de ventana
     - trigger: numeric_state
-      entity_id: sensor.presencia_ext_este_illuminance
-      below: 2600
+      entity_id:
+      - sensor.presencia_ext_este_illuminance
+      below: 2800
       for:
         minutes: 5
       alias: Se pierde el sol
