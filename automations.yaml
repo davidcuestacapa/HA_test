@@ -2888,19 +2888,18 @@
             }}"
   mode: single
 - id: '1792670330154'
-  alias: EMS Clima - Persianas laterales por ganancia térmica (fachada SE) v7
-  description: 'Ciclo único: abre con sol útil (az 130-155°, lux >2890), EMS en Auto
-    y máxima del día <24 °C. Espera dentro de la misma ejecución hasta que deje de
-    cumplirse y cierra. Solo cierra lo que ha abierto. v6 Se quita diparador y condición
-    elev >16°'
+  alias: EMS Clima - Persianas laterales por ganancia térmica (fachada SE) v8
+  description: 'Ciclo único: abre con sol útil (az 130-155°, lux >2880 o nubes <30
+    % si el sensor falla), EMS en Auto y máxima del día <24 °C. Espera en la misma
+    ejecución hasta que deje de cumplirse y cierra. v8: si HA arranca con un ciclo
+    a medias (última apertura < 3 h 15 min) y ya no hay sol útil, cierra.'
   triggers:
   - trigger: numeric_state
     entity_id: sensor.sun_solar_azimuth
     above: 130
     alias: Entra en ventana de azimut
   - trigger: numeric_state
-    entity_id:
-    - sensor.presencia_ext_este_illuminance
+    entity_id: sensor.presencia_ext_este_illuminance
     above: 2880
     for:
       minutes: 3
@@ -2917,67 +2916,56 @@
     to: Auto
     alias: EMS pasa a Auto
   - trigger: numeric_state
-    entity_id:
-    - input_number.ems_temperatura_maxima_hoy
-    below: 24
-    alias: Máxima del día baja de 24
-  - trigger: homeassistant
-    event: start
-    alias: Arranque de HA
-  - trigger: numeric_state
-    entity_id:
-    - sensor.sun_solar_elevation
-    above: 15.5
-  conditions:
-  - alias: Azimut en ventana
-    condition: numeric_state
-    entity_id: sensor.sun_solar_azimuth
-    above: 130
-    below: 155
-  - alias: Sol directo (lux sensor fachada o si no responde, nubosidad <30% )
-    condition: template
-    value_template: "{% set lux = states('sensor.presencia_ext_este_illuminance')
-      %} {% if lux | is_number %}\n  {{ lux | float > 2880 }}\n{% else %}\n  {{ state_attr('weather.forecast_casa',
-      'cloud_coverage') | float(100) < 30 }}\n{% endif %}\n"
-  - alias: EMS en Auto
-    condition: state
-    entity_id: input_select.ems_modo_climatizacion
-    state: Auto
-  - condition: numeric_state
     entity_id: input_number.ems_temperatura_maxima_hoy
     below: 24
+    alias: Máxima del día baja de 24
+  - trigger: numeric_state
+    entity_id: sensor.sun_solar_elevation
+    above: 15.5
+    alias: Sol sube de 15,5°
+  - trigger: homeassistant
+    event: start
+    id: arranque
+    alias: Arranque de HA
+  conditions:
+  - alias: Hay sol útil o HA arrancó con un ciclo a medias
+    condition: template
+    value_template: '{{ sol_util or huerfana }}'
   actions:
-  - alias: Abrir para ganancia solar
-    action: scene.turn_on
-    target:
-      entity_id: scene.persianas_laterales_abrir_cuando_hay_sol
-  - alias: Esperar a que deje de cumplirse
-    wait_for_trigger:
-    - trigger: numeric_state
-      entity_id:
-      - sensor.sun_solar_azimuth
-      above: 155
-      alias: Fin de ventana
-    - trigger: numeric_state
-      entity_id:
-      - sensor.presencia_ext_este_illuminance
-      below: 2800
-      for:
-        minutes: 5
-      alias: Se pierde el sol
-    - trigger: template
-      value_template: "{{ not states('sensor.presencia_ext_este_illuminance') | is_number\n
-        \  and state_attr('weather.forecast_casa', 'cloud_coverage') | float(100)
-        >= 30 }}\n"
-      for:
-        minutes: 10
-      alias: Respaldo - sensor lux caído y se nubla
-    - trigger: state
-      entity_id: input_select.ems_modo_climatizacion
-      from: Auto
-      alias: EMS sale de Auto
-    timeout: 03:00:00
-    continue_on_timeout: true
+  - alias: Abrir y esperar si hay sol útil
+    if:
+    - condition: template
+      value_template: '{{ sol_util }}'
+    then:
+    - alias: Abrir para ganancia solar
+      action: scene.turn_on
+      target:
+        entity_id: scene.persianas_laterales_abrir_cuando_hay_sol
+    - alias: Esperar a que deje de cumplirse
+      wait_for_trigger:
+      - trigger: numeric_state
+        entity_id: sensor.sun_solar_azimuth
+        above: 155
+        alias: Fin de ventana
+      - trigger: numeric_state
+        entity_id: sensor.presencia_ext_este_illuminance
+        below: 2800
+        for:
+          minutes: 5
+        alias: Se pierde el sol
+      - trigger: template
+        value_template: "{{ not states('sensor.presencia_ext_este_illuminance') |
+          is_number\n   and state_attr('weather.forecast_casa', 'cloud_coverage')
+          | float(100) >= 30 }}\n"
+        for:
+          minutes: 10
+        alias: Respaldo - sensor lux caído y se nubla
+      - trigger: state
+        entity_id: input_select.ems_modo_climatizacion
+        from: Auto
+        alias: EMS sale de Auto
+      timeout: 03:00:00
+      continue_on_timeout: true
   - alias: Cerrar
     if:
     - condition: state
@@ -2996,6 +2984,15 @@
         entity_id: scene.segun_sol_persianas_laterales_cerrar_todas
   mode: single
   max_exceeded: silent
+  variables:
+    sol_util: "{% set az = states('sensor.sun_solar_azimuth') | float(0) %} {% set
+      lux = states('sensor.presencia_ext_este_illuminance') %} {% set sol = (lux |
+      float > 2880) if lux | is_number\n   else (state_attr('weather.forecast_casa',
+      'cloud_coverage') | float(100) < 30) %}\n{{ 130 < az < 155 and sol\n   and is_state('input_select.ems_modo_climatizacion',
+      'Auto')\n   and states('input_number.ems_temperatura_maxima_hoy') | float(99)
+      < 24 }}"
+    huerfana: "{% set u = this.attributes.last_triggered %} {{ trigger.id == 'arranque'
+      and u is not none\n   and (now() - u).total_seconds() < 3.25 * 3600 }}"
 - id: '1793348302346'
   alias: EMS Clima - Aviso para cambio de modo estacional Auto a Forzar verano . PTE
     aviso inverso
