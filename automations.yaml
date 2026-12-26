@@ -4362,11 +4362,11 @@
         }};{{ states(''sensor.presencia_ext_parking_illuminance'') }};{{ state_attr(''weather.forecast_casa'',
         ''cloud_coverage'') }}'
   - alias: CSV permanente (activar cuando exista el notificador File)
-    enabled: false
-    continue_on_error: true
+    enabled: true
     action: notify.send_message
     target:
-      entity_id: notify.file_horizonte_sol
+      entity_id:
+      - notify.horizonte_sol_persianas
     data:
       message: '{{ marca }}'
   - alias: Registro (Actividad)
