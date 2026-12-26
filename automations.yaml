@@ -5604,16 +5604,16 @@
   description: "Sol tratado como fuente termica = aerotermia pero con Coste 0 + consumo
     elec 0\nCiclo único por tramos de azimut (120-250°): abre cocina y salón según
     el sol libra la pérgola, con sol directo, EMS en Auto y máxima del día <24 °C.
-    \ Espera en la misma ejecución y, tras 10 min sin cumplirse, cierra sólo lo que
-    abrió (parcial con familia en casa, total si está vacía).\nRelevo con las laterales
-    SE: hasta 140° manda el lux este, de 140 a 155° vale cualquiera de los dos y desde
-    155° manda el lux del parking. Si HA arranca con un ciclo a medias, lo  retoma
-    o cierra. \n\n   PTE Cambiar tª <22º fija a ¿Necesita calor la vivienda? con un
-    binary_sensor.ems_demanda_calor y parecido\n   con geometria solar binary_sensor.sol_fachada_lateral
-    ON/OFF considerando  azimut,\n   época del año, obstáculos casa Rubén, elevación
-    solar\n\nv2 se añade persiana salón cuando sol bajo pérgola. Verificar azimut
-    y quitar aviso voz v3 se añade Persiana salon izq y elevación de 10 a 8. condiciones
-    cierre independiente cocina"
+    \ Espera en la misma ejecución y, tras 10 min sin cumplirse (sol, no Auto, >250º
+    o ele <8º), cierra sólo lo que abrió (parcial con familia en casa, total si está
+    vacía).\nRelevo con las laterales SE: hasta 140° manda el lux este, de 140 a 155°
+    vale cualquiera de los dos y desde 155° manda el lux del parking. Si HA arranca
+    con un ciclo a medias, lo  retoma o cierra. \n\n   PTE Cambiar tª <22º fija a
+    ¿Necesita calor la vivienda? con un binary_sensor.ems_demanda_calor y parecido\n
+    \  con geometria solar binary_sensor.sol_fachada_lateral ON/OFF considerando  azimut,\n
+    \  época del año, obstáculos casa Rubén, elevación solar\n\nv2 se añade persiana
+    salón cuando sol bajo pérgola. Verificar azimut y quitar aviso voz v3 se añade
+    Persiana salon izq y elevación de 10 a 8. condiciones cierre independiente cocina"
   triggers:
   - trigger: numeric_state
     entity_id: sensor.sun_solar_azimuth
