@@ -4187,28 +4187,51 @@
         - 0
   mode: single
 - id: '1794171188330'
-  alias: Lamparita Despacho 1/2 - Presencia y poca luz  v2
-  description: ''
+  alias: Lamparita Despacho - Presencia y modo manual v3
+  description: PIR + radar con espera de 2 min y modo manual de 2 horas
   triggers:
   - trigger: state
     entity_id: binary_sensor.presencia_despacho_presence
     to: 'on'
     id: presencia
-  - trigger: state
-    entity_id: binary_sensor.presencia_despacho_presence
-    to: 'off'
+  - trigger: template
+    value_template: "{{ is_state('binary_sensor.presencia_despacho_presence', 'off')\n
+      \  and is_state('input_boolean.despacho_luz_manual', 'off')\n   and is_state('input_boolean.despacho_dormir',
+      'off') }}"
     for:
-      minutes: 3
+      minutes: 2
     id: ausencia
-  conditions:
-  - condition: state
-    entity_id: input_boolean.despacho_dormir
-    state: 'off'
+  - trigger: state
+    entity_id: light.lamparitas_despacho
+    from: 'off'
+    to: 'on'
+    id: encendida
+  - trigger: state
+    entity_id: light.lamparitas_despacho
+    to: 'off'
+    id: fin_manual
+  - trigger: state
+    entity_id: input_boolean.despacho_luz_manual
+    to: 'on'
+    for:
+      hours: 2
+    id: fin_manual
+  - trigger: homeassistant
+    event: start
+    id: fin_manual
+  conditions: []
   actions:
   - choose:
-    - conditions:
+    - alias: '# ENCENDER POR PRESENCIA'
+      conditions:
       - condition: trigger
         id: presencia
+      - condition: state
+        entity_id: input_boolean.despacho_dormir
+        state: 'off'
+      - condition: state
+        entity_id: light.lamparitas_despacho
+        state: 'off'
       - condition: numeric_state
         entity_id: sensor.presencia_despacho_illuminance
         below: 400
@@ -4219,46 +4242,37 @@
         data:
           color_temp_kelvin: 2000
           brightness_pct: 60
-      alias: '# ENCENDER POR PRESENCIA'
-    - conditions:
+    - alias: '# APAGAR POR AUSENCIA'
+      conditions:
       - condition: trigger
         id: ausencia
-      - condition: state
-        entity_id: input_boolean.despacho_luz_manual
-        state: 'off'
       sequence:
       - action: light.turn_off
         target:
           entity_id: light.lamparitas_despacho
-      alias: '# APAGAR POR AUSENCIA'
-  mode: restart
-- id: '1794171205484'
-  alias: Lamparita Despacho 2/2 - Modo manual 2 horas
-  description: Mantiene la luz encendida 2 horas cuando se vuelve a encender manualmente
-  triggers:
-  - trigger: state
-    entity_id: light.lamparitas_despacho
-    from: 'off'
-    to: 'on'
-  conditions:
-  - condition: template
-    value_template: '{{ trigger.to_state.context.parent_id is none }}
-
-      '
-    alias: '  # No activar si la lámpara se ha encendido como consecuencia de otra
-      automatización'
-  - condition: state
-    entity_id: input_boolean.despacho_dormir
-    state: 'off'
-  actions:
-  - action: input_boolean.turn_on
-    target:
-      entity_id: input_boolean.despacho_luz_manual
-  - delay: 02:00:00
-  - action: input_boolean.turn_off
-    target:
-      entity_id: input_boolean.despacho_luz_manual
-  mode: restart
+    - alias: '# ACTIVAR MODO MANUAL'
+      conditions:
+      - condition: trigger
+        id: encendida
+      - condition: template
+        value_template: '{{ trigger.to_state.context.parent_id is none }}'
+      - condition: state
+        entity_id: input_boolean.despacho_dormir
+        state: 'off'
+      sequence:
+      - action: input_boolean.turn_on
+        target:
+          entity_id: input_boolean.despacho_luz_manual
+    - alias: '# TERMINAR MODO MANUAL'
+      conditions:
+      - condition: trigger
+        id: fin_manual
+      sequence:
+      - action: input_boolean.turn_off
+        target:
+          entity_id: input_boolean.despacho_luz_manual
+  mode: queued
+  max: 10
 - id: '1796475889169'
   alias: EMS EV - Refrescar nube al detectar carga en casa v2
   description: 'Bucle de refresco mientras el coche carga en casa (medidor > 1000
