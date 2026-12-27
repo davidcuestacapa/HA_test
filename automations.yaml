@@ -4130,7 +4130,7 @@
       data:
         tag: llegada_casa_puertas
         actions:
-        - action: ABRIR_PUERTA
+        - action: ABRIR_PUERTA_GARAJE
           title: Garaje
         - action: ABRIR_PUERTA_PEATONAL
           title: Peatonal
@@ -4142,7 +4142,7 @@
   - trigger: event
     event_type: mobile_app_notification_action
     event_data:
-      action: ABRIR_PUERTA
+      action: ABRIR_PUERTA_GARAJE
     id: garaje
   - trigger: event
     event_type: mobile_app_notification_action
@@ -4198,7 +4198,7 @@
     entity_id: binary_sensor.presencia_despacho_presence
     to: 'off'
     for:
-      minutes: 1
+      minutes: 3
     id: ausencia
   conditions:
   - condition: state
