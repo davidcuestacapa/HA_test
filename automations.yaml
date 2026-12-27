@@ -4108,7 +4108,8 @@
   max_exceeded: silent
 - id: '1794159009121'
   alias: Casa - Notificar llegada para preguntar abrir puerta garaje y encender luz
-  description: ''
+    v2
+  description: Al llegar a casa, pregunta qué puerta abrir (garaje o peatonal)
   triggers:
   - trigger: state
     entity_id:
@@ -4124,28 +4125,51 @@
   actions:
   - action: notify.mobile_app_david_x
     data:
-      message: ¿Quieres abrir la puerta?
       title: Llegada a casa
+      message: ¿Qué puerta quieres abrir?
       data:
+        tag: llegada_casa_puertas
         actions:
         - action: ABRIR_PUERTA
-          title: Abrir puerta
+          title: Garaje
+        - action: ABRIR_PUERTA_PEATONAL
+          title: Peatonal
   mode: single
 - id: '1794164613840'
-  alias: Casa - Abrir puerta garaje desde notificación
-  description: ''
+  alias: Casa - Abrir puerta garaje o peatonal desde notificación v2
+  description: Abre la puerta elegida y, si es de noche, enciende la luz exterior
   triggers:
   - trigger: event
     event_type: mobile_app_notification_action
     event_data:
       action: ABRIR_PUERTA
+    id: garaje
+  - trigger: event
+    event_type: mobile_app_notification_action
+    event_data:
+      action: ABRIR_PUERTA_PEATONAL
+    id: peatonal
   conditions: []
   actions:
-  - action: switch.turn_on
-    target:
-      entity_id: switch.puerta_garaje
-    data: {}
-  - if:
+  - alias: Abrir la puerta elegida
+    choose:
+    - conditions:
+      - condition: trigger
+        id: garaje
+      sequence:
+      - action: switch.turn_on
+        target:
+          entity_id: switch.puerta_garaje
+    - conditions:
+      - condition: trigger
+        id: peatonal
+      sequence:
+      - action: switch.turn_on
+        target:
+          entity_id: switch.puerta_peatonal
+        data: {}
+  - alias: Encender luz exterior si es de noche
+    if:
     - condition: sun
       after: sunset
       after_offset: -00:30:00
