@@ -4154,8 +4154,13 @@
     then:
     - action: light.turn_on
       target:
-        entity_id: light.luces_exteriores
-      data: {}
+        entity_id:
+        - light.luces_ext_delante
+      data:
+        rgb_color:
+        - 245
+        - 118
+        - 0
   mode: single
 - id: '1794171188330'
   alias: Lamparita Despacho 1/2 - Presencia y poca luz  v2
