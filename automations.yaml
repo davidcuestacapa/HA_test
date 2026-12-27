@@ -4462,6 +4462,10 @@
     entity_id: sun.sun
     state: above_horizon
     alias: Sólo de día
+  - condition: template
+    alias: Sólo cruces reales (venía de un número)
+    value_template: '{{ trigger.from_state is not none and trigger.from_state.state
+      | is_number }}'
   actions:
   - alias: Datos de la marca
     variables:
@@ -5959,6 +5963,10 @@
     entity_id: sun.sun
     state: above_horizon
     alias: Sólo de día
+  - condition: template
+    alias: Sólo cruces reales (venía de un número)
+    value_template: '{{ trigger.from_state is not none and trigger.from_state.state
+      | is_number }}'
   actions:
   - alias: Datos de la marca
     variables:
