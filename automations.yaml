@@ -4187,13 +4187,20 @@
         - 0
   mode: single
 - id: '1794171188330'
-  alias: Lamparita Despacho - Presencia y modo manual v3
-  description: PIR + radar con espera de 2 min y modo manual de 2 horas
+  alias: Lamparita Despacho - Presencia y modo manual v4
+  description: 60% al entrar, 100% tras 5 min de presencia, apagado a los 2 min y
+    modo manual de 2 horas
   triggers:
   - trigger: state
     entity_id: binary_sensor.presencia_despacho_presence
     to: 'on'
     id: presencia
+  - trigger: state
+    entity_id: binary_sensor.presencia_despacho_presence
+    to: 'on'
+    for:
+      minutes: 5
+    id: trabajando
   - trigger: template
     value_template: "{{ is_state('binary_sensor.presencia_despacho_presence', 'off')\n
       \  and is_state('input_boolean.despacho_luz_manual', 'off')\n   and is_state('input_boolean.despacho_dormir',
@@ -4222,7 +4229,7 @@
   conditions: []
   actions:
   - choose:
-    - alias: '# ENCENDER POR PRESENCIA'
+    - alias: '# ENCENDER AL 60% POR PRESENCIA'
       conditions:
       - condition: trigger
         id: presencia
@@ -4242,6 +4249,26 @@
         data:
           color_temp_kelvin: 2000
           brightness_pct: 60
+    - alias: '# SUBIR AL 100% SI TE QUEDAS'
+      conditions:
+      - condition: trigger
+        id: trabajando
+      - condition: state
+        entity_id: input_boolean.despacho_dormir
+        state: 'off'
+      - condition: state
+        entity_id: input_boolean.despacho_luz_manual
+        state: 'off'
+      - condition: state
+        entity_id: light.lamparitas_despacho
+        state: 'on'
+      sequence:
+      - action: light.turn_on
+        target:
+          entity_id: light.lamparitas_despacho
+        data:
+          brightness_pct: 100
+          transition: 5
     - alias: '# APAGAR POR AUSENCIA'
       conditions:
       - condition: trigger
