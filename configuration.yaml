@@ -9,6 +9,7 @@ homeassistant:
   allowlist_external_dirs:
     - /config/_calibracion
     - /config/www
+  packages: !include_dir_named packages
 
 # My own handmade automations
 automation manual: !include_dir_merge_list automations/

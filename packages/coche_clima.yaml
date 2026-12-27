@@ -1,0 +1,130 @@
+# Paquete de Home Assistant: /config/packages/coche_clima.yaml
+# Requiere en configuration.yaml:
+#   homeassistant:
+#     packages: !include_dir_named packages
+#
+
+input_number:
+  coche_clima_temperatura:
+    name: Temperatura
+    icon: mdi:thermometer
+    min: 16
+    max: 28
+    step: 0.5
+    unit_of_measurement: "°C"
+  coche_clima_duracion:
+    name: Duración
+    icon: mdi:timer-outline
+    min: 5
+    max: 30
+    step: 5
+    unit_of_measurement: min
+
+input_text:
+  coche_clima_modo:
+    name: Modo de clima del coche
+    max: 30
+
+timer:
+  coche_clima:
+    name: Clima del coche
+    restore: true
+
+script:
+  coche_clima_iniciar:
+    alias: Coche - Iniciar clima
+    icon: mdi:car-defrost-front
+    mode: single
+    fields:
+      modo:
+        name: Modo
+        description: Texto que se muestra en la tarjeta
+        example: Descongelando
+        selector:
+          text:
+      temperatura:
+        name: Temperatura
+        description: Si se omite, usa el valor de la tarjeta
+        selector:
+          number:
+            min: 16
+            max: 28
+            step: 0.5
+      duracion:
+        name: Duración (min)
+        description: Si se omite, usa el valor de la tarjeta
+        selector:
+          number:
+            min: 1
+            max: 30
+      descongelar:
+        name: Descongelar parabrisas, luneta y retrovisores
+        selector:
+          boolean:
+    variables:
+      clima: climate.ioniq_climate_control
+      v_modo: "{{ modo | default('Climatizando') }}"
+      v_temp: "{{ temperatura | default(states('input_number.coche_clima_temperatura')) | float(21) }}"
+      v_min: "{{ duracion | default(states('input_number.coche_clima_duracion')) | float(10) | int }}"
+      v_descongelar: "{{ descongelar | default(false) | bool }}"
+    sequence:
+      # El coche no acepta cambios con el clima en marcha: parar, esperar, arrancar
+      - if:
+          - condition: template
+            value_template: "{{ is_state('timer.coche_clima', 'active') or is_state(clima, 'auto') }}"
+        then:
+          - action: kia_uvo.stop_climate
+            data:
+              device_id: 5e40af304d11efae173b0e33de5cce38
+          - action: timer.cancel
+            target:
+              entity_id: timer.coche_clima
+          - delay: "00:00:05"
+      - action: kia_uvo.start_climate
+        data:
+          device_id: 5e40af304d11efae173b0e33de5cce38
+          climate: true
+          temperature: "{{ v_temp }}"
+          duration: "{{ v_min }}"
+          defrost: "{{ v_descongelar }}"
+          # 4 = luneta + retrovisores. Con volante calefactable, probar 1
+          heating: "{{ 4 if v_descongelar else 0 }}"
+      # Solo se llega aquí si la orden se ha enviado sin error
+      - action: input_text.set_value
+        target:
+          entity_id: input_text.coche_clima_modo
+        data:
+          value: "{{ v_modo }}"
+      - action: timer.start
+        target:
+          entity_id: timer.coche_clima
+        data:
+          duration: "{{ v_min * 60 }}"
+
+  coche_clima_parar:
+    alias: Coche - Parar clima
+    icon: mdi:power
+    mode: single
+    sequence:
+      - action: kia_uvo.stop_climate
+        data:
+          device_id: 5e40af304d11efae173b0e33de5cce38
+      - action: timer.cancel
+        target:
+          entity_id: timer.coche_clima
+
+automation:
+  - id: coche_clima_fin
+    alias: Coche - Actualizar estado al terminar el clima
+    mode: single
+    triggers:
+      - trigger: event
+        event_type: timer.finished
+        event_data:
+          entity_id: timer.coche_clima
+    actions:
+      - delay: "00:01:00"
+      # Lee la nube, no despierta el coche
+      - action: kia_uvo.update
+        data:
+          device_id: 5e40af304d11efae173b0e33de5cce38
