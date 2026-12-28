@@ -2079,10 +2079,6 @@
           - light.luces_ext_delante
         action: light.turn_on
     - conditions:
-      - condition: state
-        entity_id: binary_sensor.presencia_ext_este_presence
-        state:
-        - 'off'
       - condition: occupancy.is_not_detected
         target:
           entity_id:
