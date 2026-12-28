@@ -6041,7 +6041,8 @@
     continue_on_error: true
     action: notify.send_message
     target:
-      entity_id: notify.file_horizonte_sol
+      entity_id:
+      - notify.horizonte_sol_persianas
     data:
       message: '{{ now().strftime(''%Y-%m-%d %H:%M'') }};{{ punto }};{{ evento }};{{
         az }};{{ el }};{{ lux }};{{ nubes }}'
