@@ -2026,17 +2026,12 @@
   mode: single
 - id: '1767730025116'
   alias: Luces ext. este y sur - Encender/apagar por presencia y poca luz
-  description: ''
+  description: Enciende con presencia y poca luz, espera y apaga sólo las luces que
+    encendió. No toca las que ya estaban encendidas a mano. Ignora un sensor de presencia
+    que lleve más de 3 h seguidas en on (congelado).
   triggers:
-  - entity_id:
-    - binary_sensor.presencia_ext_este_presence
-    - binary_sensor.mov_exterior_sur_occupancy
-    to:
-    - 'off'
-    for:
-      minutes: 1
-    trigger: state
   - trigger: occupancy.detected
+    id: presencia
     target:
       entity_id:
       - binary_sensor.presencia_ext_este_presence
@@ -2044,57 +2039,59 @@
     options:
       for: 00:00:00
       behavior: each
-  conditions: []
+  - trigger: homeassistant
+    event: start
+    id: arranque
+  conditions:
+  - condition: template
+    alias: Hay luces que gestionar
+    value_template: '{{ luces | count > 0 }}'
+  - condition: template
+    alias: Poca luz (manda el sensor que más marca)
+    value_template: "{% set v = sensores_lux | map('states') | select('is_number')\n
+      \  | map('float') | list %}\n{{ arranque or (v | max < 400 if v | count > 0\n
+      \  else is_state('sun.sun', 'below_horizon')) }}"
   actions:
-  - choose:
-    - conditions:
-      - condition: occupancy.is_detected
-        target:
-          entity_id:
-          - binary_sensor.presencia_ext_este_presence
-          - binary_sensor.mov_exterior_sur_occupancy
-        options:
-          for: 00:00:00
-          behavior: any
-      - condition: illuminance.is_value
-        target:
-          entity_id:
-          - sensor.presencia_ext_este_illuminance
-          - sensor.mov_exterior_sur_illuminance
-        options:
-          for: 00:00:00
-          threshold:
-            type: below
-            value:
-              active_choice: number
-              number: 400
-          behavior: any
-      sequence:
-      - data:
-          color_temp_kelvin: 2000
-          brightness_pct: 60
-        target:
-          entity_id:
-          - light.luces_ext_lateral
-          - light.luces_ext_delante
-        action: light.turn_on
-    - conditions:
-      - condition: occupancy.is_not_detected
-        target:
-          entity_id:
-          - binary_sensor.presencia_ext_este_presence
-          - binary_sensor.mov_exterior_sur_occupancy
-        options:
-          for: 00:00:00
-          behavior: any
-      sequence:
-      - target:
-          entity_id:
-          - light.luces_ext_lateral
-          - light.luces_ext_delante
-        action: light.turn_off
-        data: {}
+  - if:
+    - condition: template
+      value_template: '{{ not arranque }}'
+    then:
+    - action: light.turn_on
+      target:
+        entity_id: '{{ luces }}'
+      data:
+        color_temp_kelvin: 2000
+        brightness_pct: 60
+    - delay:
+        seconds: 5
+  - alias: Esperar a que no haya nadie, sea de día o las apaguen a mano
+    wait_template: "{% set ns = namespace(presencia=false) %} {% for e in presencias
+      %}\n  {% set edad = (now() - states[e].last_changed).total_seconds() %}\n  {%
+      if (is_state(e, 'on') and edad < 10800)\n        or (not is_state(e, 'on') and
+      edad < 60) %}\n    {% set ns.presencia = true %}\n  {% endif %}\n{% endfor %}
+      {% set v = sensores_lux | map('states') | select('is_number')\n   | map('float')
+      | list %}\n{% set de_dia = is_state('sun.sun', 'above_horizon')\n   and v |
+      count > 0 and v | max > 600 %}\n{% set apagadas = luces | reject('is_state',
+      'on') | list\n   | count == luces | count %}\n{{ not ns.presencia or de_dia
+      or apagadas }}"
+  - action: light.turn_off
+    target:
+      entity_id: '{{ luces }}'
+  variables:
+    todas:
+    - light.luces_ext_lateral
+    - light.luces_ext_delante
+    presencias:
+    - binary_sensor.presencia_ext_este_presence
+    - binary_sensor.mov_exterior_sur_occupancy
+    sensores_lux:
+    - sensor.presencia_ext_este_illuminance
+    - sensor.mov_exterior_sur_illuminance
+    arranque: '{{ trigger.id | default('''') == ''arranque'' }}'
+    luces: '{{ todas | select(''is_state'', ''on'' if arranque else ''off'') | list
+      }}'
   mode: single
+  max_exceeded: silent
 - id: '1768958699738'
   alias: Zone Notification2
   description: ''
