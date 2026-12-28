@@ -5571,12 +5571,13 @@
   max: 4
   max_exceeded: silent
 - id: '1798231394780'
-  alias: EMS Clima - Recuperador ventilación v2
-  description: "v2 permite encendido manual del interruptor (para ventilar 30min)\nVentila
-    como mucho una vez al día y 2 h.\nInvierno/entretiempo: a mediodía, según temperatura
-    exterior, sol en la fachada sur y humedad. \nVerano: de noche, si fuera está más
-    fresco. S\ni alguien enciende el interruptor (dashboard, app o pulsador) le pone
-    30 min. HA decide; el Shelly corta.\n"
+  alias: EMS Clima - Recuperador ventilación v3
+  description: "v3   Al terminar anota en Actividad el antes y después. v2 permite
+    encendido manual del interruptor (para ventilar 30min)\nVentila como mucho una
+    vez al día y 2 h.\nInvierno/entretiempo: a mediodía, según temperatura exterior,
+    sol en la fachada sur y humedad. \nVerano: de noche, si fuera está más fresco.\nSi
+    alguien enciende el interruptor (dashboard, app o pulsador) le pone 30 min. HA
+    decide; el Shelly corta.\n"
   triggers:
   - trigger: time
     alias: Intentos de invierno (horas centrales)
@@ -5639,6 +5640,8 @@
     wait_template: '{{ is_state(''switch.recuperador_ventilacion'', ''on'') }}'
     timeout: 00:00:30
     continue_on_timeout: true
+  - variables:
+      arranco: '{{ wait.completed }}'
   - alias: Vigilar hasta fin de tiempo, frío o falta de energía
     wait_template: "{% set v = sensores_temp | map('states') | select('is_number')
       | map('float') | list %} {% set ti = v | median if v | count > 0\n            else
@@ -5653,6 +5656,20 @@
     timeout:
       minutes: '{{ duracion + 1 }}'
     continue_on_timeout: true
+  - alias: Motivo del cierre (antes de apagar)
+    continue_on_error: true
+    variables:
+      fin: "{% set v = sensores_temp | map('states') | select('is_number') | map('float')
+        | list %} {% set ti = v | median if v | count > 0\n            else state_attr('climate.zona1',
+        'current_temperature') | float(none) %}\n{% set nivel = states('sensor.nivel_energetico')
+        %} {% set min = (now().timestamp() - inicio.ts) / 60 %} {% if not arranco
+        %}el Shelly no confirmó el encendido {% elif not wait.completed or min >=
+        duracion - 1 %}tiempo completo {% elif is_state('switch.recuperador_ventilacion',
+        'off') %}apagado a mano {% elif nivel in ['Bajo', 'Crítico'] %}nivel {{ nivel
+        }} {% elif es_verano and ti is number and ti <= verano_int_min %}interior
+        ya fresco {% elif es_verano %}fuera ya no refresca {% elif ti is number and
+        ti < int_min %}interior por debajo de {{ int_min }} °C {% else %}bajada de
+        {{ caida_max }} °C{% endif %}"
   - alias: Apagar si sigue encendido
     if:
     - condition: state
@@ -5662,6 +5679,35 @@
     - action: switch.turn_off
       target:
         entity_id: switch.recuperador_ventilacion
+  - alias: Lecturas al terminar
+    continue_on_error: true
+    variables:
+      resumen: "{% set ti = sensores_temp | map('states') | select('is_number') |
+        map('float') | list %} {% set hi = sensores_hum | map('states') | select('is_number')
+        | map('float') | list %} {% set t = ti | median if ti else none %} {% set
+        h = hi | median if hi else none %} {% set c = states(sensores_temp[0]) | float(none)
+        %} {% set te = states('sensor.cerce_outdoor_temperature') | float(none) %}
+        {% set kwh = states('sensor.baxi_consumo_hoy') | float(none) %} {% set min
+        = ((now().timestamp() - inicio.ts) / 60) | round(0) | int %} {% set l = namespace(p=[(min
+        // 60) ~ ' h ' ~ (min % 60) ~ ' min']) %} {% if t is number and inicio.t is
+        number %}\n  {% set l.p = l.p + ['interior ' ~ '%.1f → %.1f °C (%+.1f)' |
+        format(inicio.t, t, t - inicio.t)] %}\n{% endif %} {% if c is number and inicio.c
+        is number %}\n  {% set l.p = l.p + ['cocina ' ~ '%+.1f' | format(c - inicio.c)]
+        %}\n{% endif %} {% if h is number and inicio.h is number %}\n  {% set l.p
+        = l.p + ['humedad ' ~ '%.0f → %.0f %% (%+.0f)' | format(inicio.h, h, h - inicio.h)]
+        %}\n{% endif %} {% if te is number and inicio.te is number %}\n  {% set l.p
+        = l.p + ['exterior ' ~ '%.1f → %.1f °C' | format(inicio.te, te)] %}\n{% endif
+        %} {% if kwh is number and inicio.kwh is number and kwh >= inicio.kwh %}\n
+        \ {% set l.p = l.p + ['aerotermia ' ~ '%.1f kWh' | format(kwh - inicio.kwh)]
+        %}\n{% endif %} {{ (l.p + ['cierre: ' ~ fin | default('sin dato') | trim])
+        | join(' · ') | replace('.', ',') }}{{ ' (encendido a mano)' if manual }}"
+  - alias: Escribirlo en Actividad
+    continue_on_error: true
+    action: logbook.log
+    data:
+      name: Recuperador
+      message: '{{ resumen }}'
+      entity_id: '{{ this.entity_id }}'
   mode: single
   max_exceeded: silent
   variables:
@@ -5680,6 +5726,16 @@
     - sensor.presencia_cocina_temperature
     - sensor.presencia1_salon_temperature
     - sensor.presencia2_salon_temperature
+    sensores_hum:
+    - sensor.presencia_cocina_humidity
+    - sensor.presencia1_salon_humidity
+    - sensor.presencia2_salon_humidity
+    inicio: "{% set t = sensores_temp | map('states') | select('is_number') | map('float')
+      | list %} {% set h = sensores_hum | map('states') | select('is_number') | map('float')
+      | list %} {{ {'ts': now().timestamp(),\n    't': t | median if t else none,\n
+      \   'c': states(sensores_temp[0]) | float(none),\n    'h': h | median if h else
+      none,\n    'te': states('sensor.cerce_outdoor_temperature') | float(none),\n
+      \   'kwh': states('sensor.baxi_consumo_hoy') | float(none)} }}"
     manual: "{{ trigger is not defined or trigger.platform | default(none) is none\n
       \  or trigger.id | default('') == 'encendido' }}"
     es_verano: '{{ ''verano'' in states(''input_select.ems_modo_climatizacion'') |
@@ -5688,10 +5744,8 @@
     interior: "{% set v = sensores_temp | map('states') | select('is_number') | map('float')
       | list %} {{ v | median if v | count > 0\n   else state_attr('climate.zona1',
       'current_temperature') | float(none) }}"
-    humedad: "{% set v = ['sensor.presencia_cocina_humidity',\n            'sensor.presencia1_salon_humidity',\n
-      \           'sensor.presencia2_salon_humidity']\n           | map('states')
-      | select('is_number') | map('float') | list %}\n{{ v | median if v | count >
-      0 else 50 }}"
+    humedad: '{% set v = sensores_hum | map(''states'') | select(''is_number'') |
+      map(''float'') | list %} {{ v | median if v | count > 0 else 50 }}'
     sol_sur: '{% set el = state_attr(''sun.sun'', ''elevation'') | float(-90) %} {%
       set az = state_attr(''sun.sun'', ''azimuth'') | float(0) %} {% set n = state_attr(''weather.forecast_casa'',
       ''cloud_coverage'') %} {{ el > 10 and 135 <= az <= 225 and n is number and n
