@@ -4812,17 +4812,14 @@
         options:
           for: 00:00:00
           behavior: any
-      - condition: illuminance.is_value
-        target:
-          entity_id: sensor.presencia_bano_illuminance
-        options:
-          for: 00:00:00
-          threshold:
-            type: below
-            value:
-              active_choice: number
-              number: 130
-          behavior: any
+      - condition: template
+        alias: Poca luz, o medida tomada con la lámpara encendida
+        value_template: "{% set luz = states['light.provi_dimmer'] %} {% set lux =
+          states['sensor.presencia_bano_illuminance'] %} {% set hace = (now() - luz.last_changed).total_seconds()
+          %} {% set antigua = luz.state == 'off'\n   and lux.last_updated < luz.last_changed
+          + timedelta(seconds=5) %}\n{{ lux.state | float(0) < 130\n   or (antigua
+          and (hace < 900\n                    or is_state('sun.sun', 'below_horizon')))
+          }}"
       sequence:
       - if:
         - condition: time
