@@ -6039,3 +6039,38 @@
       message: '{{ now().strftime(''%Y-%m-%d %H:%M'') }};{{ punto }};{{ evento }};{{
         az }};{{ el }};{{ lux }};{{ nubes }}'
   mode: queued
+- id: '1798503671459'
+  alias: Test sensor hue mov test
+  description: ''
+  triggers:
+  - trigger: occupancy.detected
+    target:
+      device_id: 1f5cfeafc416249a14f3be125caed2a1
+    options:
+      behavior: each
+      for: 00:00:00
+  conditions: []
+  actions:
+  - action: light.turn_on
+    metadata: {}
+    target:
+      entity_id: light.lampara_salon
+    data:
+      brightness_step_pct: 40
+      transition: 3
+  - delay:
+      hours: 0
+      minutes: 0
+      seconds: 2
+      milliseconds: 0
+  - action: light.turn_on
+    metadata: {}
+    target:
+      entity_id: light.lampara_salon_2
+    data: {}
+  - action: light.turn_off
+    metadata: {}
+    target:
+      entity_id: light.lampara_salon
+    data: {}
+  mode: single
