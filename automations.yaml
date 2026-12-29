@@ -5230,22 +5230,25 @@
     Repasos a los 15 y 45 s, en cola. Sirena y avisos, siempre al final.'
   triggers:
   - trigger: numeric_state
-    entity_id: sensor.inversor_power
-    above: 6050
+    entity_id:
+    - sensor.inversor_power
+    above: 6200
     id: cruce
   - trigger: numeric_state
     entity_id: sensor.inversor_power
     above: 6600
     id: emergencia
   - trigger: numeric_state
-    entity_id: sensor.inversor_power
-    above: 6050
+    entity_id:
+    - sensor.inversor_power
+    above: 6200
     for:
       seconds: 15
     id: repaso_15
   - trigger: numeric_state
-    entity_id: sensor.inversor_power
-    above: 6050
+    entity_id:
+    - sensor.inversor_power
+    above: 6200
     for:
       seconds: 45
     id: repaso_45
@@ -5257,7 +5260,7 @@
     above: 6050
   - alias: Umbrales y cargas por orden de corte
     variables:
-      umbral_disparo_w: 6050
+      umbral_disparo_w: 6200
       umbral_seguro_w: 5700
       umbral_emergencia_w: 6600
       cargas:
