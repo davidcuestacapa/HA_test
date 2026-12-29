@@ -4792,7 +4792,9 @@
     to:
     - 'off'
     for:
-      minutes: 1
+      hours: 0
+      minutes: 2
+      seconds: 0
     trigger: state
   - trigger: occupancy.detected
     target:
