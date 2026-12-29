@@ -110,4 +110,4 @@ devices:
   '0x0017880110254f48':
     friendly_name: '0x0017880110254f48'
     homeassistant:
-      name: 'Mov '
+      name: Mov test
