@@ -2881,7 +2881,7 @@
             }}"
   mode: single
 - id: '1792670330154'
-  alias: EMS Clima - Persianas laterales por ganancia térmica (fachada SE) v8.1
+  alias: EMS Clima - Persianas lat por ganancia térmica (fachada Este - Sur) v8.2
   description: "Ciclo único: abre con sol útil (az 130-155°, lux >2880 o nubes <30
     % si el sensor falla), EMS en Auto y máxima del día <24 °C. \nEspera en la misma
     ejecución hasta que deje de cumplirse y cierra. \nv8: si HA arranca con un ciclo
