@@ -5762,7 +5762,7 @@
       30, 'noche': 120}.get(tramo | trim, 0) %}\n{{ [base, 60] | min if not es_verano
       and humedad < hum_baja else base }}"
 - id: '1798305363666'
-  alias: EMS Clima - Persianas delanteras por ganancia térmica (fachada S y O) v4.2
+  alias: EMS Clima - Persianas del por ganancia térmica (fachada S y O) v4.2
   description: "Sol tratado como fuente termica = aerotermia pero con Coste 0 + consumo
     elec 0\nCiclo único por tramos de azimut (120-250°): abre cocina y salón según
     el sol libra la pérgola, con sol directo, EMS en Auto y máxima del día <24 °C.
