@@ -5762,13 +5762,13 @@
       30, 'noche': 120}.get(tramo | trim, 0) %}\n{{ [base, 60] | min if not es_verano
       and humedad < hum_baja else base }}"
 - id: '1798305363666'
-  alias: EMS Clima - Persianas del por ganancia térmica (fachada S y O) v4.2
+  alias: EMS Clima - Persianas delanteras por ganancia térmica (fachada S y O) v4.3
   description: "Sol tratado como fuente termica = aerotermia pero con Coste 0 + consumo
     elec 0\nCiclo único por tramos de azimut (120-250°): abre cocina y salón según
     el sol libra la pérgola, con sol directo, EMS en Auto y máxima del día <24 °C.
-    \ Espera en la misma ejecución y, tras 10 min sin cumplirse (sol, no Auto, >250º
-    o ele <8º), cierra sólo lo que abrió (parcial con familia en casa, total si está
-    vacía).\nEl sol lo da el lux del parking, que está en el marco de la persiana
+    \ Espera en la misma ejecución y, tras un margen sin cumplirse (sol, no Auto,
+    >250º o ele <8º), cierra sólo lo que abrió (parcial con familia en casa, total
+    si está vacía).\nEl sol lo da el lux del parking, que está en el marco de la persiana
     de  cocina (>2890 abre, <2800 cierra).  Si HA arranca con un ciclo a medias, lo
     retoma o cierra.\n\n   PTE Cambiar tª <22º fija a ¿Necesita calor la vivienda?
     con un binary_sensor.ems_demanda_calor y parecido\n   con geometria solar binary_sensor.sol_fachada_lateral
@@ -5776,7 +5776,8 @@
     solar\n\nv2 se añade persiana salón cuando sol bajo pérgola. Verificar azimut
     y quitar aviso voz v3 se añade Persiana salon izq y elevación de 10 a 8. condiciones
     cierre independiente cocina. v4.2 al cerrar anota en Actividad el antes y después
-    (temperatura, humedad, aerotermia)"
+    (temperatura, humedad, aerotermia). v4.3 margen para cerrar de 40 min hasta 160°
+    (sombra de paso a 147-155°) y de 15 min después"
   triggers:
   - trigger: numeric_state
     entity_id: sensor.sun_solar_azimuth
@@ -5843,7 +5844,7 @@
                 entity_id: '{{ repeat.item.cover }}'
               data:
                 position: '{{ repeat.item.pos }}'
-        - alias: Mantener hasta cambiar de tramo o perder el sol 10 min
+        - alias: Mantener hasta cambiar de tramo o perder el sol
           repeat:
             sequence:
             - alias: Esperar a cambio de tramo o a que deje de cumplirse
@@ -5856,7 +5857,7 @@
                 and el > (0 if az < 180 else 8)\n   and is_state('input_select.ems_modo_climatizacion',
                 'Auto') %}\n{{ not sigue or umbrales | select('le', az) | list | last
                 | default(0) != tramo }}"
-            - alias: Si no se cumple, 10 min de margen para recuperarse
+            - alias: Si no se cumple, margen para recuperarse
               wait_template: "{% set az = states('sensor.sun_solar_azimuth') | float(0)
                 %} {% set el = states('sensor.sun_solar_elevation') | float(0) %}
                 {% set park = states('sensor.presencia_ext_parking_illuminance') %}
@@ -5865,7 +5866,9 @@
                 is_number else despejado %} {{ 120 <= az < 250 and sol and el > (0
                 if az < 180 else 8)\n   and is_state('input_select.ems_modo_climatizacion',
                 'Auto') }}"
-              timeout: 00:10:00
+              timeout:
+                minutes: '{{ margen_manana if states(''sensor.sun_solar_azimuth'')
+                  | float(180) < 160 else margen_tarde }}'
               continue_on_timeout: true
             until:
             - condition: template
@@ -5936,6 +5939,8 @@
   max_exceeded: silent
   variables:
     pos_parcial: 20
+    margen_manana: 40
+    margen_tarde: 15
     sensores_temp:
     - sensor.presencia_cocina_temperature
     - sensor.presencia1_salon_temperature
